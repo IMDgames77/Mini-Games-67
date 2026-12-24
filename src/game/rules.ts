@@ -23,6 +23,9 @@ export interface SkinItem {
   r: RarityId;
   p: number;
   gemPrice?: number;
+  glbPath?: string;
+  rigProfile?: 'standard' | 'stylized';
+  fallbackProcedural?: boolean;
 }
 
 export interface WeaponSkinItem {
@@ -80,10 +83,10 @@ export const SKINS: SkinItem[] = [
   { c: 0x06b6d4, n: 'فارس السايبر', tp: 'cyber', r: 'mythic', p: 0, gemPrice: 13 },
   { c: 0x6366f1, n: 'كابتن الميكا', tp: 'mecha', r: 'legend', p: 290 },
   { c: 0xa855f7, n: 'نمر الظل', tp: 'panther', r: 'mythic', p: 0, gemPrice: 16 },
-  { c: 0x9ca3af, n: 'نجمة الساحة', tp: 'starGirl', r: 'legend', p: 0, gemPrice: 12 },
-  { c: 0x18181b, n: 'فتى الروكستار', tp: 'rockstar', r: 'legend', p: 0, gemPrice: 12 },
-  { c: 0xa50044, n: 'موهبة الملعب', tp: 'yamalStar', r: 'legend', p: 0, gemPrice: 12 },
-  { c: 0x38bdf8, n: 'روكستار الأزرق', tp: 'blueRockstar', r: 'legend', p: 0, gemPrice: 12 },
+  { c: 0x9ca3af, n: 'نجمة الساحة', tp: 'starGirl', r: 'legend', p: 0, gemPrice: 12, glbPath: '/models/skins/stadium_star.glb', rigProfile: 'stylized', fallbackProcedural: true },
+  { c: 0x18181b, n: 'فتى الروكستار', tp: 'rockstar', r: 'legend', p: 0, gemPrice: 12, glbPath: '/models/skins/rockstar.glb', rigProfile: 'stylized', fallbackProcedural: true },
+  { c: 0xa50044, n: 'موهبة الملعب', tp: 'yamalStar', r: 'legend', p: 0, gemPrice: 12, glbPath: '/models/skins/yamal_star.glb', rigProfile: 'stylized', fallbackProcedural: true },
+  { c: 0x38bdf8, n: 'روكستار الأزرق', tp: 'blueRockstar', r: 'legend', p: 0, gemPrice: 12, glbPath: '/models/skins/blue_rockstar.glb', rigProfile: 'stylized', fallbackProcedural: true },
 ];
 
 export const WEAPON_SKINS: WeaponSkinItem[] = [

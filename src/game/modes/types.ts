@@ -145,12 +145,14 @@ export interface SoccerHudSnapshot {
   arenaTheme: 'classic' | 'night' | 'ice';
   aiName: string;
   myFrozen: boolean;
+  myFrozenSec?: number;
   streakCount: number;
   matchType?: SoccerMatchType;
   p1Name?: string;
   p2Super?: number;
   p2DashReady?: boolean;
   p2Frozen?: boolean;
+  p2FrozenSec?: number;
   p2NextPower?: 'fireball' | 'freeze' | 'giant' | 'minigoal';
   onlineStatus?: 'connected' | 'waiting' | 'disconnected';
   onlineTransport?: 'p2p' | 'relay' | null;

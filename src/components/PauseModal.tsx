@@ -50,7 +50,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                 ) : (
                   <VolumeX className="w-4 h-4 text-[#ff6b6b]" />
                 )}
-                <span>{soundEnabled ? 'الصوت: مفعّل' : 'مكتوم'}</span>
+                <span>{soundEnabled ? 'الصوت: مفعّل' : 'الصوت: مكتوم'}</span>
               </button>
             )}
             {onOpenSettings && (
@@ -82,6 +82,10 @@ export const PauseModal: React.FC<PauseModalProps> = ({
             <Home className="w-4 h-4" />
             <span>العودة للوبي</span>
           </button>
+
+          <div className="pt-1 text-[10px] font-bold text-white/50">
+            Options / Esc للمتابعة · ○ للرجوع
+          </div>
         </div>
       </div>
     </div>

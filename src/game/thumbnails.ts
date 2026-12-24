@@ -481,6 +481,76 @@ export function prefetchCategoryThumbnails(
   };
 }
 
+export function prefetchSpecificThumbnails(
+  targets: Array<{ cat: ShopCategory; index: number }>,
+  onBatchReady: (updates: Record<string, string>) => void,
+  opts?: { guardMaskShape?: GuardMaskShape }
+): () => void {
+  const unique: Array<{ cat: ShopCategory; index: number }> = [];
+  const seen = new Set<string>();
+  for (const t of targets) {
+    const key = `${t.cat}${t.index}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      unique.push(t);
+    }
+  }
+  if (unique.length === 0) return () => {};
+
+  let cancelled = false;
+  let cursor = 0;
+  let rafId: number | null = null;
+  let timerId: number | null = null;
+
+  const scheduleNext = () => {
+    if (cancelled || cursor >= unique.length) return;
+    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      rafId = window.requestAnimationFrame(step);
+    } else {
+      timerId = window.setTimeout(step, 16);
+    }
+  };
+
+  const step = () => {
+    rafId = null;
+    timerId = null;
+    if (cancelled) return;
+    const updates: Record<string, string> = {};
+    let rendered = 0;
+    while (cursor < unique.length && rendered < 1) {
+      const { cat, index } = unique[cursor++];
+      const uiKey = `${cat}${index}`;
+      const cacheKey = getThumbCacheKey(cat, index, opts);
+      if (THUMB_CACHE.has(cacheKey)) {
+        updates[uiKey] = THUMB_CACHE.get(cacheKey)!;
+        continue;
+      }
+      const url = renderSingleThumbnail(cat, index, opts);
+      if (url) {
+        updates[uiKey] = url;
+      }
+      rendered++;
+    }
+    if (Object.keys(updates).length > 0) {
+      onBatchReady(updates);
+    }
+    if (cursor < unique.length) {
+      scheduleNext();
+    }
+  };
+
+  step();
+  return () => {
+    cancelled = true;
+    if (rafId !== null && typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
+      window.cancelAnimationFrame(rafId);
+    }
+    if (timerId !== null && typeof window !== 'undefined') {
+      window.clearTimeout(timerId);
+    }
+  };
+}
+
 function renderSkinAvatarPortrait(
   skIdx: number,
   opts?: { guardMaskShape?: GuardMaskShape }

@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { EMOTES, formatTimerMMSS, SOCCER_QUICK_CHATS, type GameMode, type SoccerQuickChatId } from '../game/rules';
 import { type FloatingDamagePop, type HudSnapshot } from '../game/modes/types';
+import { resolveSoccerBannerPriority } from '../game/soccerNet';
 import { CheckeredFlagIcon, KartBombIcon, RacerAvatarBadge, SoccerEmoteIcon } from './GameIcons';
 
 interface GameHudProps {
@@ -109,15 +110,19 @@ export const GameHud: React.FC<GameHudProps> = ({
         </svg>
       )}
 
-      {/* Banner Toast */}
-      {bannerMsg && (
-        <div
-          key={bannerMsg}
-          className="anim-banner fixed left-1/2 top-24 sm:top-[6.25rem] z-30 rounded-2xl border-2 border-[#ffd54f] bg-[#0e172f]/95 px-5 py-1.5 font-display text-sm sm:text-lg font-black text-[#ffd54f] shadow-2xl whitespace-nowrap"
-        >
-          {bannerMsg}
-        </div>
-      )}
+      {/* Banner Toast (suppressed during Soccer GOAL / Winner celebration to prevent overlap) */}
+      {bannerMsg &&
+        !(
+          hud?.mode === 'HEADBALL' &&
+          (hud.goalCelebration || hud.winnerCelebration || hud.myFrozen || hud.p2Frozen)
+        ) && (
+          <div
+            key={bannerMsg}
+            className="anim-banner fixed left-1/2 top-24 sm:top-[6.25rem] z-30 rounded-2xl border-2 border-[#ffd54f] bg-[#0e172f]/95 px-5 py-1.5 font-display text-sm sm:text-lg font-black text-[#ffd54f] shadow-2xl whitespace-nowrap"
+          >
+            {bannerMsg}
+          </div>
+        )}
 
       {/* Floating Damage Numbers (Lone Wolf) */}
       {floatingPops.map((pop) => (
@@ -179,91 +184,104 @@ export const GameHud: React.FC<GameHudProps> = ({
             </div>
           </div>
 
-          {/* Sub-scoreboard Status Strip */}
-          {(hud.streakCount >= 3 ||
-            hud.myFrozen ||
-            hud.p2Frozen ||
-            hud.activePowerLabel ||
-            hud.roomCode ||
-            hud.onlineStatus === 'disconnected') && (
-            <div className="fixed left-1/2 top-[92px] sm:top-12 -translate-x-1/2 flex flex-wrap items-center justify-center gap-1.5">
-              {hud.roomCode && (
-                <span className="flex items-center gap-1 rounded-full border border-[#38bdf8] bg-[#08223d]/95 px-2.5 py-0.5 text-[10px] font-black text-[#80e5ff] shadow">
-                  <Globe className="w-3 h-3 shrink-0" />
-                  <span>{hud.roomCode}</span>
-                  {hud.onlineTransport && (
-                    <span className="rounded bg-[#0284c7]/55 px-1 py-0.2 text-[9px] text-white flex items-center gap-0.5">
-                      <Wifi className="w-2.5 h-2.5" />
-                      {hud.onlineTransport === 'p2p' ? 'P2P' : 'سحابي'}
-                      {typeof hud.onlinePingMs === 'number' && hud.onlinePingMs > 0 ? ` ${hud.onlinePingMs}ms` : ''}
-                    </span>
-                  )}
-                </span>
-              )}
-              {hud.onlineStatus === 'disconnected' && (
-                <span className="flex items-center gap-1 rounded-full border border-[#ff5252] bg-[#360a14]/95 px-2.5 py-0.5 text-[10px] font-black text-[#ff8a80] shadow">
-                  <AlertTriangle className="w-3 h-3 shrink-0" />
-                  <span>انقطع اتصال الخصم</span>
-                </span>
-              )}
-              {hud.streakCount >= 3 && hud.matchType === 'solo' && (
-                <span className="flex items-center gap-1 rounded-full border border-[#ff9800] bg-[#2a1200]/95 px-2.5 py-0.5 text-[10px] font-black text-[#ffd54f] shadow">
-                  <Flame className="w-3 h-3 text-[#ff9800] shrink-0" />
-                  <span>سلسلة ×{hud.streakCount} (+50%)</span>
-                </span>
-              )}
-              {hud.activePowerLabel && (
-                <span className="flex items-center gap-1 rounded-full border border-[#4ade80] bg-[#062b16]/95 px-2.5 py-0.5 text-[10px] font-black text-[#86efac] shadow">
-                  <Zap className="w-3 h-3 shrink-0" />
-                  <span>{hud.activePowerLabel}</span>
-                </span>
-              )}
-              {(hud.myFrozen || hud.p2Frozen) && (
-                <span className="flex items-center gap-1 rounded-full border border-[#38bdf8] bg-[#082f49]/95 px-3 py-0.5 text-[11px] font-black text-[#bae6fd] shadow animate-bounce">
-                  <Snowflake className="w-3.5 h-3.5 shrink-0" />
-                  <span>{hud.myFrozen ? 'تجميد! اضغط للتحرر' : 'المنافس متجمد!'}</span>
-                </span>
-              )}
-            </div>
-          )}
+          {/* Unified Single-Slot Priority Status & Celebration Overlay (zero stacking) */}
+          {(() => {
+            const slot = resolveSoccerBannerPriority({
+              hasWinnerCelebration: Boolean(hud.winnerCelebration),
+              hasGoalCelebration: Boolean(hud.goalCelebration),
+              isFrozen: Boolean(hud.myFrozen || hud.p2Frozen),
+              hasPowerLabel: Boolean(hud.activePowerLabel),
+            });
+            const frozenSec = hud.myFrozen
+              ? Math.max(0, hud.myFrozenSec ?? 0)
+              : Math.max(0, hud.p2FrozenSec ?? 0);
 
-          {/* Rocket-League Style Goal Celebration Overlay */}
-          {hud.goalCelebration && (
-            <div
-              key={`goal-celeb-${hud.goalCelebration.seq}`}
-              className="anim-pop fixed inset-x-0 top-24 sm:top-20 z-30 flex flex-col items-center pointer-events-none px-3"
-            >
-              <div
-                className={`relative flex flex-col items-center rounded-3xl border-[3px] px-7 sm:px-10 py-2.5 sm:py-3 shadow-[0_12px_36px_rgba(0,0,0,0.65)] ${
-                  hud.goalCelebration.teamColor === 'blue'
-                    ? 'border-[#7dd3fc] bg-gradient-to-r from-[#0c4a6e]/95 via-[#0284c7]/95 to-[#1e3a8a]/95'
-                    : 'border-[#fda4af] bg-gradient-to-r from-[#881337]/95 via-[#e11d48]/95 to-[#9f1239]/95'
-                }`}
-              >
-                <div className="flex items-center gap-2.5">
-                  <SoccerEmoteIcon id="fire" className="w-7 h-7 sm:w-9 sm:h-9 shrink-0 drop-shadow" />
-                  <span
-                    className="font-display text-2xl sm:text-4xl font-black tracking-wide text-[#ffd54f]"
-                    style={{
-                      WebkitTextStroke: '1.5px #240f00',
-                      textShadow: '0 3px 0 rgba(0,0,0,0.55)',
-                    }}
+            return (
+              <>
+                {(hud.streakCount >= 3 ||
+                  slot === 'frozen' ||
+                  slot === 'power' ||
+                  hud.roomCode ||
+                  hud.onlineStatus === 'disconnected') && (
+                  <div className="fixed left-1/2 top-[96px] sm:top-[3.6rem] -translate-x-1/2 flex flex-wrap items-center justify-center gap-1.5 pointer-events-none">
+                    {hud.roomCode && (
+                      <span className="flex items-center gap-1 rounded-full border border-[#38bdf8] bg-[#08223d]/95 px-2.5 py-0.5 text-[10px] font-black text-[#80e5ff] shadow">
+                        <Globe className="w-3 h-3 shrink-0" />
+                        <span>{hud.roomCode}</span>
+                        {hud.onlineTransport && (
+                          <span className="rounded bg-[#0284c7]/55 px-1 py-0.2 text-[9px] text-white flex items-center gap-0.5">
+                            <Wifi className="w-2.5 h-2.5" />
+                            {hud.onlineTransport === 'p2p' ? 'P2P' : 'سحابي'}
+                            {typeof hud.onlinePingMs === 'number' && hud.onlinePingMs > 0 ? ` ${hud.onlinePingMs}ms` : ''}
+                          </span>
+                        )}
+                      </span>
+                    )}
+                    {hud.onlineStatus === 'disconnected' && (
+                      <span className="flex items-center gap-1 rounded-full border border-[#ff5252] bg-[#360a14]/95 px-2.5 py-0.5 text-[10px] font-black text-[#ff8a80] shadow">
+                        <AlertTriangle className="w-3 h-3 shrink-0" />
+                        <span>انقطع اتصال الخصم</span>
+                      </span>
+                    )}
+                    {hud.streakCount >= 3 && hud.matchType === 'solo' && slot === 'none' && (
+                      <span className="flex items-center gap-1 rounded-full border border-[#ff9800] bg-[#2a1200]/95 px-2.5 py-0.5 text-[10px] font-black text-[#ffd54f] shadow">
+                        <Flame className="w-3 h-3 text-[#ff9800] shrink-0" />
+                        <span>سلسلة ×{hud.streakCount} (+50%)</span>
+                      </span>
+                    )}
+                    {slot === 'power' && hud.activePowerLabel && (
+                      <span className="flex items-center gap-1 rounded-full border border-[#4ade80] bg-[#062b16]/95 px-3 py-0.5 text-[10px] font-black text-[#86efac] shadow">
+                        <Zap className="w-3 h-3 shrink-0" />
+                        <span>{hud.activePowerLabel}</span>
+                      </span>
+                    )}
+                    {slot === 'frozen' && (
+                      <span className="flex items-center gap-1.5 rounded-full border border-[#38bdf8] bg-[#082f49]/95 px-3 py-0.5 text-[11px] font-black text-[#bae6fd] shadow">
+                        <Snowflake className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {hud.myFrozen ? 'تجميد! اضغط للتحرر' : 'المنافس متجمد'}
+                          {frozenSec > 0 ? ` · ${frozenSec.toFixed(1)}ث` : ''}
+                        </span>
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {/* Compact Goal Celebration Overlay (positioned cleanly clear of Pause button & scoreboard) */}
+                {slot === 'goal' && hud.goalCelebration && (
+                  <div
+                    key={`goal-celeb-${hud.goalCelebration.seq}`}
+                    className="anim-pop fixed inset-x-0 top-[6.6rem] sm:top-[4.7rem] z-25 flex flex-col items-center pointer-events-none px-4"
                   >
-                    هدف!! GOAL!!
-                  </span>
-                  <SoccerEmoteIcon id="cheer" className="w-7 h-7 sm:w-9 sm:h-9 shrink-0 drop-shadow" />
-                </div>
-                <div className="mt-1 flex items-center gap-2.5 text-xs sm:text-sm font-black text-white">
-                  <span className="rounded-full bg-black/35 px-3 py-0.5 border border-white/25">
-                    {hud.goalCelebration.scorerName}
-                  </span>
-                  <span className="rounded-full bg-[#ffd54f] px-2.5 py-0.5 text-[#1f1200] tabular-nums shadow">
-                    {hud.goalCelebration.shotKmh} كم/س
-                  </span>
-                </div>
-              </div>
-            </div>
-          )}
+                    <div
+                      className={`relative flex flex-row items-center gap-2.5 rounded-2xl border-2 px-4 sm:px-6 py-1.5 sm:py-2 shadow-[0_8px_24px_rgba(0,0,0,0.55)] ${
+                        hud.goalCelebration.teamColor === 'blue'
+                          ? 'border-[#7dd3fc] bg-gradient-to-r from-[#0c4a6e]/94 via-[#0284c7]/94 to-[#1e3a8a]/94'
+                          : 'border-[#fda4af] bg-gradient-to-r from-[#881337]/94 via-[#e11d48]/94 to-[#9f1239]/94'
+                      }`}
+                    >
+                      <SoccerEmoteIcon id="fire" className="w-5 h-5 sm:w-6 sm:h-6 shrink-0 drop-shadow" />
+                      <span
+                        className="font-display text-lg sm:text-2xl font-black tracking-wide text-[#ffd54f]"
+                        style={{
+                          WebkitTextStroke: '1px #240f00',
+                          textShadow: '0 2px 0 rgba(0,0,0,0.55)',
+                        }}
+                      >
+                        هدف! GOAL!
+                      </span>
+                      <span className="rounded-full bg-black/35 px-2.5 py-0.5 text-[11px] font-black text-white border border-white/25">
+                        {hud.goalCelebration.scorerName}
+                      </span>
+                      <span className="rounded-full bg-[#ffd54f] px-2 py-0.5 text-[11px] font-black text-[#1f1200] tabular-nums shadow">
+                        {hud.goalCelebration.shotKmh} كم/س
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </>
+            );
+          })()}
 
           {/* Iconic Winner Celebration Badge (SIIUUU / 304 / SAMBA) */}
           {hud.winnerCelebration && (

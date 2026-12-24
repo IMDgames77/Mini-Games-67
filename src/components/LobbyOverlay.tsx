@@ -193,13 +193,21 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
             type="button"
             tabIndex={-1}
             onClick={onOpenSquad}
-            className="flex flex-col items-center justify-center rounded-2xl border-[3px] border-[#081229] bg-[#0e265c]/88 backdrop-blur-sm px-3.5 py-2 text-white shadow-[0_5px_0_#081229,0_8px_20px_rgba(0,0,0,0.35)] hover:bg-[#163a8c] active:translate-y-0.5 cursor-pointer"
+            className={`flex flex-col items-center justify-center rounded-2xl border-[3px] border-[#081229] backdrop-blur-sm px-3.5 py-2 text-white shadow-[0_5px_0_#081229,0_8px_20px_rgba(0,0,0,0.35)] active:translate-y-0.5 cursor-pointer ${
+              hasEmptySlot
+                ? 'bg-[#0e265c]/88 hover:bg-[#163a8c]'
+                : 'bg-[#102c3e]/88 hover:bg-[#163d55]'
+            }`}
           >
             <span className="text-[11px] sm:text-xs font-black text-[#80e5ff] leading-tight">
-              الفريق: {filledCount}/4
+              {hasEmptySlot ? `الفريق: ${filledCount}/4` : 'الفريق مكتمل (4/4)'}
             </span>
-            <span className="text-[11px] font-extrabold text-[#ffd54f] leading-tight mt-0.5">
-              دعوة
+            <span
+              className={`text-[11px] font-extrabold leading-tight mt-0.5 ${
+                hasEmptySlot ? 'text-[#ffd54f]' : 'text-[#86efac]'
+              }`}
+            >
+              {hasEmptySlot ? 'دعوة' : 'إدارة الفريق'}
             </span>
           </button>
 

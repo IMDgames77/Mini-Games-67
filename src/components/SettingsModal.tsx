@@ -346,7 +346,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     })}
                   </div>
                   {load.warning && (
-                    <p className="text-[11px] font-bold text-[#fdba74]">{load.warning}</p>
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#fb923c]/35 bg-[#331a08]/75 px-2.5 py-2">
+                      <p className="text-[11px] font-bold text-[#fdba74]">{load.warning}</p>
+                      <button
+                        type="button"
+                        onClick={() => applyQualityPreset(lowEnd ? 'low' : 'medium')}
+                        className="rounded-lg bg-[#4ade80] px-2.5 py-1 text-[11px] font-black text-[#052411] hover:brightness-105 cursor-pointer shrink-0"
+                      >
+                        تطبيق إعداد متوازن تلقائياً
+                      </button>
+                    </div>
                   )}
                 </div>
 
@@ -522,38 +531,64 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </button>
 
                 <div className="rounded-xl border border-white/10 bg-[#1a243d]/85 p-4 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-sm font-black text-white">
-                      <Music className="w-5 h-5 text-[#ffd54f]" />
-                      <span>موسيقى الأهداف والاحتفالات</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onUpdateSave({ anthemEnabled: !(save.anthemEnabled ?? true) })}
-                      className={`rounded-lg px-3 py-1 text-xs font-black cursor-pointer ${
-                        save.anthemEnabled ?? true
-                          ? 'bg-[#4ade80]/20 text-[#86efac] border border-[#4ade80]/40'
-                          : 'bg-white/10 text-white/60 border border-white/10'
-                      }`}
-                    >
-                      {save.anthemEnabled ?? true ? 'مفعّلة' : 'موقفة'}
-                    </button>
-                  </div>
-                  <div className={save.anthemEnabled ?? true ? '' : 'opacity-45 pointer-events-none'}>
-                    <div className="flex items-center justify-between text-xs font-bold mb-1.5">
-                      <span className="text-white/75">مستوى صوت الموسيقى</span>
-                      <span className="tabular-nums text-[#ffd54f]">{Math.round((save.anthemVolume ?? 0.85) * 100)}%</span>
-                    </div>
-                    <input
-                      type="range"
-                      min="0.1"
-                      max="1.0"
-                      step="0.05"
-                      value={save.anthemVolume ?? 0.85}
-                      onChange={(e) => onUpdateSave({ anthemVolume: Number(e.target.value) })}
-                      className="w-full accent-[#ffd54f] cursor-pointer"
-                    />
-                  </div>
+                  {(() => {
+                    const rawVol = save.anthemVolume ?? 0.85;
+                    const musicOn = (save.anthemEnabled ?? true) && rawVol > 0;
+                    const displayPct = musicOn ? Math.round(rawVol * 100) : 0;
+                    return (
+                      <>
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2 text-sm font-black text-white">
+                            <Music className={`w-5 h-5 ${musicOn ? 'text-[#ffd54f]' : 'text-white/40'}`} />
+                            <span>موسيقى الأهداف والاحتفالات</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (musicOn) {
+                                onUpdateSave({ anthemEnabled: false });
+                              } else {
+                                onUpdateSave({
+                                  anthemEnabled: true,
+                                  anthemVolume: rawVol > 0 ? rawVol : 0.8,
+                                });
+                              }
+                            }}
+                            className={`rounded-lg px-3 py-1 text-xs font-black cursor-pointer ${
+                              musicOn
+                                ? 'bg-[#4ade80]/20 text-[#86efac] border border-[#4ade80]/40'
+                                : 'bg-[#ef4444]/15 text-[#fca5a5] border border-[#ef4444]/35'
+                            }`}
+                          >
+                            {musicOn ? 'مفعّلة' : 'مكتومة'}
+                          </button>
+                        </div>
+                        <div>
+                          <div className="flex items-center justify-between text-xs font-bold mb-1.5">
+                            <span className="text-white/75">مستوى صوت الموسيقى</span>
+                            <span className={`tabular-nums ${musicOn ? 'text-[#ffd54f]' : 'text-white/45'}`}>
+                              {displayPct}%
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min="0"
+                            max="1.0"
+                            step="0.05"
+                            value={musicOn ? rawVol : 0}
+                            onChange={(e) => {
+                              const nextVol = Number(e.target.value);
+                              onUpdateSave({
+                                anthemVolume: nextVol,
+                                anthemEnabled: nextVol > 0,
+                              });
+                            }}
+                            className="w-full accent-[#ffd54f] cursor-pointer"
+                          />
+                        </div>
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
             )}
@@ -580,11 +615,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </span>
                   </button>
                 ) : (
-                  <div className="flex items-center justify-between rounded-xl border border-[#4ade80]/30 bg-[#102b24]/70 px-4 py-3">
-                    <span className="text-sm font-black text-white">طريقة العرض</span>
-                    <span className="flex items-center gap-1.5 text-xs font-black text-[#4ade80]">
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-[#4ade80]/30 bg-[#102b24]/70 px-4 py-3">
+                    <div className="min-w-0">
+                      <div className="text-sm font-black text-white">طريقة العرض: ملء الشاشة</div>
+                      <div className="text-[11px] font-bold text-white/65">
+                        {isStandalone
+                          ? 'وضع التطبيق المثبت بدون أشرطة المتصفح (Immersive)'
+                          : 'ملء الشاشة الكامل داخل نافذة اللعب'}
+                      </div>
+                    </div>
+                    <span className="flex items-center gap-1.5 text-xs font-black text-[#4ade80] shrink-0">
                       <Smartphone className="w-4 h-4" />
-                      <span>{isStandalone ? 'تطبيق كامل' : 'شاشة كاملة'}</span>
+                      <span>{isStandalone ? 'Immersive' : 'Fullscreen'}</span>
                     </span>
                   </div>
                 )}
@@ -729,9 +771,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           {/* Bottom Corner UID Bar */}
-          <div className="flex items-center justify-between border-t border-white/10 bg-[#0b1121] px-4 sm:px-6 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-[#0b1121] px-4 sm:px-6 py-2">
             <span className="text-[11px] font-bold text-white/50">
               {lowEnd ? 'وضع الأداء الذكي للأجهزة الاقتصادية' : 'تُحفظ الإعدادات تلقائياً'}
+              {' · '}
+              <span className="text-[#9be7ff]/80">LB/RB تبويب · D-Pad تنقل · ○ إغلاق</span>
             </span>
             <button
               type="button"

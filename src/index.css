@@ -405,18 +405,18 @@ canvas {
 }
 
 .safe-touch-bl {
-  left: max(0.75rem, env(safe-area-inset-left, 0px));
-  bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+  left: max(0.9rem, calc(env(safe-area-inset-left, 0px) + 0.5rem));
+  bottom: max(1.35rem, calc(env(safe-area-inset-bottom, 0px) + 0.9rem));
 }
 
 .safe-touch-br {
-  right: max(0.75rem, env(safe-area-inset-right, 0px));
-  bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+  right: max(0.9rem, calc(env(safe-area-inset-right, 0px) + 0.5rem));
+  bottom: max(1.35rem, calc(env(safe-area-inset-bottom, 0px) + 0.9rem));
 }
 
 .safe-touch-lift-r {
-  right: max(0.75rem, env(safe-area-inset-right, 0px));
-  bottom: max(5.2rem, calc(env(safe-area-inset-bottom, 0px) + 4.8rem));
+  right: max(0.9rem, calc(env(safe-area-inset-right, 0px) + 0.5rem));
+  bottom: max(5.9rem, calc(env(safe-area-inset-bottom, 0px) + 5.4rem));
 }
 
 @media (max-height: 440px) {

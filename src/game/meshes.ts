@@ -1424,30 +1424,36 @@ export function buildBean(
     const brownEyeMat = new THREE.MeshBasicMaterial({
       map: makeAnimeEyeTex('#9b5c2c', '#5b3015', '#2a1207'),
       transparent: true,
-      alphaTest: 0.08,
+      alphaTest: 0.14,
+      depthWrite: true,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      side: THREE.FrontSide,
     });
     const browMat = new THREE.MeshStandardMaterial({ color: 0x8e5d2f, roughness: 0.72 });
     [-1, 1].forEach((s) => {
-      const eyePlane = add(new THREE.PlaneGeometry(0.18, 0.18), brownEyeMat, s * 0.132, 0.015, 0.362, hd);
-      eyePlane.rotation.y = s * 0.18;
+      const eyePlane = add(new THREE.PlaneGeometry(0.15, 0.155), brownEyeMat, s * 0.128, 0.015, 0.348, hd);
+      eyePlane.rotation.y = s * 0.31;
       eyePlane.castShadow = false;
 
-      const b = add(shared.browGeo, browMat, s * 0.13, 0.125, 0.354, hd);
-      b.scale.set(0.95, 0.85, 0.7);
+      const b = add(shared.browGeo, browMat, s * 0.126, 0.122, 0.352, hd);
+      b.scale.set(0.95, 0.85, 0.65);
       b.rotation.z = Math.PI / 2 - s * 0.1;
       b.userData.s = s;
-      b.userData.baseY = 0.125;
+      b.userData.baseY = 0.122;
       u.br.push(b);
 
-      // Warm rosy cheek blush
-      const blush = add(sp(0.048), new THREE.MeshBasicMaterial({ color: 0xfb7185, transparent: true, opacity: 0.34 }), s * 0.215, -0.058, 0.312, hd);
-      blush.scale.set(1.25, 0.62, 0.28);
+      // Warm rosy cheek blush tucked flush to cheek
+      const blush = add(sp(0.044), new THREE.MeshBasicMaterial({ color: 0xfb7185, transparent: true, opacity: 0.3, depthWrite: false }), s * 0.21, -0.056, 0.316, hd);
+      blush.scale.set(1.18, 0.56, 0.22);
     });
-    addCuteNose(-0.048, 0.366);
-    u.mS = add(new THREE.TorusGeometry(0.068, 0.014, 10, 22, Math.PI), new THREE.MeshBasicMaterial({ color: 0xc24155 }), 0, -0.11, 0.348, hd);
+    addCuteNose(-0.046, 0.366);
+    u.mS = add(new THREE.TorusGeometry(0.056, 0.011, 10, 22, Math.PI), new THREE.MeshBasicMaterial({ color: 0xc24155, side: THREE.FrontSide }), 0, -0.106, 0.356, hd);
+    u.mS.scale.set(1.0, 0.9, 0.3);
     u.mS.rotation.z = Math.PI;
-    u.mO = add(sp(0.04), new THREE.MeshBasicMaterial({ color: 0x991b33 }), 0, -0.13, 0.35, hd);
-    u.mO.scale.set(1.0, 1.2, 0.42);
+    u.mO = add(sp(0.032), new THREE.MeshBasicMaterial({ color: 0x991b33, side: THREE.FrontSide }), 0, -0.124, 0.358, hd);
+    u.mO.scale.set(0.95, 1.05, 0.26);
     u.mO.visible = false;
 
     // Ribbed gray tie-front sweater bow & denim waistband/seam accents
@@ -1464,34 +1470,38 @@ export function buildBean(
     jeanBand.rotation.x = Math.PI / 2;
     jeanBand.scale.set(1.04, 0.78, 1);
 
-    // Blonde wavy layered hair (flows naturally behind shoulders + framed front bangs)
+    // Blonde wavy layered hair (feathered side-parted strands — zero flat helmet edge)
     if (hat === 0) {
-      const hairBlonde = new THREE.MeshStandardMaterial({ color: 0xdcb06d, roughness: 0.56, metalness: 0.05 });
-      const hairShade = new THREE.MeshStandardMaterial({ color: 0xb98544, roughness: 0.64, metalness: 0.04 });
-      const crown = add(new THREE.SphereGeometry(0.415, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.5), hairBlonde, 0, 0.085, -0.018, hd);
-      crown.scale.set(1.05, 0.98, 1.03);
+      const hairBlonde = new THREE.MeshStandardMaterial({ color: 0xdfb46e, roughness: 0.56, metalness: 0.06 });
+      const hairShade = new THREE.MeshStandardMaterial({ color: 0xb78240, roughness: 0.66, metalness: 0.04 });
+      const hairHighlight = new THREE.MeshStandardMaterial({ color: 0xf4d593, roughness: 0.48, metalness: 0.08 });
+      const crown = add(new THREE.SphereGeometry(0.402, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.48), hairBlonde, 0, 0.072, -0.024, hd);
+      crown.scale.set(1.05, 0.96, 1.02);
       // Long wavy back mane attached softly to head
-      const backMane = add(new THREE.CapsuleGeometry(0.32, 0.34, 8, 18), hairBlonde, 0, -0.15, -0.18, hd);
-      backMane.scale.set(1.16, 1.02, 0.62);
-      const waveLow = add(new THREE.SphereGeometry(0.34, 20, 14), hairShade, 0, -0.34, -0.21, hd);
-      waveLow.scale.set(1.22, 0.68, 0.58);
-      // Layered bangs & soft side curls framing the cheeks (swept cleanly across hairline seam)
+      const backMane = add(new THREE.CapsuleGeometry(0.31, 0.34, 8, 18), hairBlonde, 0, -0.15, -0.185, hd);
+      backMane.scale.set(1.16, 1.02, 0.6);
+      const waveLow = add(new THREE.SphereGeometry(0.33, 20, 14), hairShade, 0, -0.34, -0.21, hd);
+      waveLow.scale.set(1.22, 0.66, 0.56);
+      // Feathered layered bangs breaking up the hairline seam
       [-1, 1].forEach((s) => {
-        const bang = add(new THREE.CapsuleGeometry(0.088, 0.16, 6, 12), hairBlonde, s * 0.145, 0.165, 0.325, hd);
-        bang.scale.set(1.25, 0.72, 0.45);
-        bang.rotation.set(-0.22, s * 0.28, -s * 0.62);
-        const wisp = add(new THREE.CapsuleGeometry(0.064, 0.14, 6, 10), hairBlonde, s * 0.265, 0.105, 0.26, hd);
-        wisp.scale.set(0.95, 0.9, 0.48);
-        wisp.rotation.set(-0.1, s * 0.55, -s * 0.26);
-        const sideCurl = add(new THREE.CapsuleGeometry(0.095, 0.38, 6, 12), hairBlonde, s * 0.355, -0.06, -0.02, hd);
-        sideCurl.scale.set(0.82, 1.0, 0.95);
+        const bangMain = add(new THREE.CapsuleGeometry(0.072, 0.19, 6, 12), hairBlonde, s * 0.135, 0.175, 0.315, hd);
+        bangMain.scale.set(1.08, 0.82, 0.42);
+        bangMain.rotation.set(-0.24, s * 0.32, -s * 0.54);
+        const bangHi = add(new THREE.CapsuleGeometry(0.048, 0.16, 6, 10), hairHighlight, s * 0.095, 0.215, 0.328, hd);
+        bangHi.scale.set(0.92, 0.8, 0.36);
+        bangHi.rotation.set(-0.28, s * 0.18, -s * 0.38);
+        const wisp = add(new THREE.CapsuleGeometry(0.056, 0.18, 6, 10), hairShade, s * 0.258, 0.11, 0.248, hd);
+        wisp.scale.set(0.88, 0.95, 0.44);
+        wisp.rotation.set(-0.12, s * 0.56, -s * 0.22);
+        const sideCurl = add(new THREE.CapsuleGeometry(0.088, 0.38, 6, 12), hairBlonde, s * 0.348, -0.06, -0.02, hd);
+        sideCurl.scale.set(0.82, 1.0, 0.92);
         sideCurl.rotation.z = s * 0.12;
-        const flareTip = add(new THREE.SphereGeometry(0.115, 14, 10), hairShade, s * 0.39, -0.29, -0.04, hd);
-        flareTip.scale.set(1.1, 0.78, 0.92);
+        const flareTip = add(new THREE.SphereGeometry(0.11, 14, 10), hairShade, s * 0.385, -0.29, -0.04, hd);
+        flareTip.scale.set(1.06, 0.78, 0.9);
       });
-      const centerPart = add(new THREE.CapsuleGeometry(0.052, 0.11, 6, 10), hairBlonde, 0.0, 0.16, 0.355, hd);
-      centerPart.scale.set(0.95, 0.78, 0.36);
-      centerPart.rotation.set(-0.28, 0.0, 0.18);
+      const centerPart = add(new THREE.CapsuleGeometry(0.046, 0.12, 6, 10), hairHighlight, 0.015, 0.185, 0.34, hd);
+      centerPart.scale.set(0.9, 0.82, 0.32);
+      centerPart.rotation.set(-0.32, 0.0, 0.26);
     }
   } else if (sk.tp === 'rockstar') {
     // Rockstar Kid Skin (فتى الروكستار): spiky messy black hair, magenta-purple sharp anime eyes, black zip hoodie + graphic tee, charcoal jeans
@@ -1541,66 +1551,68 @@ export function buildBean(
     const rockEyeMat = new THREE.MeshBasicMaterial({
       map: makeRockEyeTex(),
       transparent: true,
-      alphaTest: 0.08,
+      alphaTest: 0.14,
+      depthWrite: true,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      side: THREE.FrontSide,
     });
-    const hairBk = new THREE.MeshStandardMaterial({ color: 0x15171e, roughness: 0.54, metalness: 0.08 });
+    const hairBk = new THREE.MeshStandardMaterial({ color: 0x222633, roughness: 0.48, metalness: 0.12 });
     [-1, 1].forEach((s) => {
-      const eyePlane = add(new THREE.PlaneGeometry(0.175, 0.165), rockEyeMat, s * 0.132, 0.015, 0.362, hd);
-      eyePlane.rotation.y = s * 0.18;
+      const eyePlane = add(new THREE.PlaneGeometry(0.148, 0.145), rockEyeMat, s * 0.128, 0.015, 0.348, hd);
+      eyePlane.rotation.y = s * 0.31;
       eyePlane.castShadow = false;
-      const b = add(shared.browGeo, hairBk, s * 0.13, 0.118, 0.354, hd);
-      b.scale.set(1.0, 0.85, 0.72);
+      const b = add(shared.browGeo, hairBk, s * 0.126, 0.116, 0.352, hd);
+      b.scale.set(0.96, 0.84, 0.65);
       b.rotation.z = Math.PI / 2 + s * 0.14;
       b.userData.s = s;
-      b.userData.baseY = 0.118;
+      b.userData.baseY = 0.116;
       u.br.push(b);
     });
-    addCuteNose(-0.048, 0.364);
-    u.mS = add(new THREE.TorusGeometry(0.06, 0.012, 10, 20, Math.PI), bk, 0, -0.112, 0.348, hd);
+    addCuteNose(-0.048, 0.365);
+    u.mS = add(new THREE.TorusGeometry(0.054, 0.01, 10, 20, Math.PI), bk, 0, -0.108, 0.356, hd);
+    u.mS.scale.set(1.0, 0.88, 0.28);
     u.mS.rotation.z = Math.PI + 0.08;
-    u.mO = add(sp(0.036), bk, 0, -0.128, 0.35, hd);
-    u.mO.scale.set(1.0, 1.15, 0.42);
+    u.mO = add(sp(0.03), bk, 0, -0.124, 0.358, hd);
+    u.mO.scale.set(0.95, 1.05, 0.26);
     u.mO.visible = false;
 
     // White/silver graphic inner tee + black zip-up hoodie lapels + crimson/silver zipper accent
-    const innerTeeMat = new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.58 });
-    const innerTee = add(new THREE.BoxGeometry(0.145, 0.32, 0.045), innerTeeMat, 0, 0.695, 0.178, torso);
+    const innerTeeMat = new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.68 });
+    const innerTee = add(new THREE.BoxGeometry(0.142, 0.31, 0.022), innerTeeMat, 0, 0.695, 0.184, torso);
     innerTee.castShadow = false;
-    const emblem = add(new THREE.OctahedronGeometry(0.052, 0), new THREE.MeshStandardMaterial({ color: 0xd946ef, roughness: 0.3, metalness: 0.35 }), 0, 0.72, 0.202, torso);
-    emblem.scale.set(1.0, 1.2, 0.32);
+    const emblem = add(new THREE.OctahedronGeometry(0.048, 0), new THREE.MeshStandardMaterial({ color: 0xd946ef, roughness: 0.38, metalness: 0.25 }), 0, 0.72, 0.197, torso);
+    emblem.scale.set(1.0, 1.15, 0.24);
     [-1, 1].forEach((s) => {
-      const zipTrim = add(new THREE.BoxGeometry(0.018, 0.34, 0.03), new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.72, roughness: 0.24 }), s * 0.078, 0.695, 0.184, torso);
+      const zipTrim = add(new THREE.BoxGeometry(0.016, 0.325, 0.018), new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.72, roughness: 0.24 }), s * 0.076, 0.695, 0.188, torso);
       zipTrim.castShadow = false;
     });
-    // Smooth sculpted layered dark anime hair (swept capsule locks — zero raw cone spikes)
+    // Matte layered dark anime hair with clean forehead-framing bangs (no glossy helmet glare or dome bumps)
     if (hat === 0) {
-      const hairHi = new THREE.MeshStandardMaterial({ color: 0x2c3244, roughness: 0.42, metalness: 0.14 });
-      const cap = add(new THREE.SphereGeometry(0.415, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.54), hairBk, 0, 0.085, -0.022, hd);
-      cap.scale.set(1.06, 0.98, 1.05);
-      // Tapered back nape volume
-      const backVolume = add(new THREE.CapsuleGeometry(0.28, 0.2, 8, 16), hairBk, 0, -0.08, -0.19, hd);
-      backVolume.scale.set(1.18, 0.95, 0.65);
+      const hairBaseMat = new THREE.MeshStandardMaterial({ color: 0x1c2130, roughness: 0.84, metalness: 0.03 });
+      const hairHi = new THREE.MeshStandardMaterial({ color: 0x33405c, roughness: 0.76, metalness: 0.05 });
+      const cap = add(new THREE.SphereGeometry(0.394, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.48), hairBaseMat, 0, 0.088, -0.028, hd);
+      cap.scale.set(1.05, 0.92, 1.04);
+      const backVolume = add(new THREE.CapsuleGeometry(0.27, 0.22, 8, 16), hairBaseMat, 0, -0.08, -0.195, hd);
+      backVolume.scale.set(1.16, 0.95, 0.62);
 
       const sweptLocks: Array<[number, number, number, number, number, number, number, number, number, boolean]> = [
-        // Snug crown flow hugging the dome (no floating bumps)
-        [0.0, 0.34, 0.04, 0.09, 0.34, -0.92, 0.0, 0.14, 0.56, true],
-        [-0.15, 0.30, 0.03, 0.082, 0.30, -0.78, -0.22, 0.62, 0.54, false],
-        [0.15, 0.30, 0.03, 0.082, 0.30, -0.78, 0.22, -0.62, 0.54, true],
-        [-0.29, 0.18, 0.01, 0.072, 0.26, -0.28, -0.42, 0.88, 0.54, false],
-        [0.29, 0.18, 0.01, 0.072, 0.26, -0.28, 0.42, -0.88, 0.54, false],
-        [-0.18, 0.27, -0.21, 0.084, 0.28, 0.86, 0.2, 0.34, 0.58, false],
-        [0.18, 0.27, -0.21, 0.084, 0.28, 0.86, -0.2, -0.34, 0.58, true],
-        [0.0, 0.36, -0.09, 0.096, 0.32, 0.72, 0.0, -0.06, 0.56, true],
-        // Layered side-swept front bangs cleanly framing the forehead above the brow line
-        [-0.16, 0.155, 0.315, 0.064, 0.19, -0.28, -0.28, 0.58, 0.42, false],
-        [-0.02, 0.155, 0.34, 0.06, 0.18, -0.32, 0.06, 0.24, 0.38, true],
-        [0.145, 0.155, 0.315, 0.064, 0.19, -0.28, 0.28, -0.58, 0.42, false],
-        [-0.28, 0.08, 0.22, 0.056, 0.2, -0.1, -0.48, 0.28, 0.46, false],
-        [0.28, 0.08, 0.22, 0.056, 0.2, -0.1, 0.48, -0.28, 0.46, false],
+        // Side-back feathered locks neatly framing head
+        [-0.285, 0.14, 0.02, 0.068, 0.24, -0.16, -0.35, 0.42, 0.45, false],
+        [0.285, 0.14, 0.02, 0.068, 0.24, -0.16, 0.35, -0.42, 0.45, false],
+        [-0.20, 0.22, -0.22, 0.078, 0.26, 0.85, 0.2, 0.32, 0.54, false],
+        [0.20, 0.22, -0.22, 0.078, 0.26, 0.85, -0.2, -0.32, 0.54, true],
+        // Clean sweeping forehead bangs above eyebrows
+        [-0.17, 0.175, 0.305, 0.054, 0.16, -0.14, -0.28, 0.48, 0.36, false],
+        [-0.03, 0.185, 0.328, 0.052, 0.17, -0.18, 0.05, 0.24, 0.34, true],
+        [0.14, 0.175, 0.308, 0.054, 0.16, -0.14, 0.28, -0.48, 0.36, false],
+        [-0.295, 0.065, 0.205, 0.048, 0.18, -0.06, -0.46, 0.22, 0.4, false],
+        [0.295, 0.065, 0.205, 0.048, 0.18, -0.06, 0.46, -0.22, 0.4, false],
       ];
       sweptLocks.forEach(([sx, sy, sz, sr, sl, rx, ry, rz, scZ, hi]) => {
-        const lock = add(new THREE.CapsuleGeometry(sr, sl, 6, 12), hi ? hairHi : hairBk, sx, sy, sz, hd);
-        lock.scale.set(1.06, 0.94, scZ);
+        const lock = add(new THREE.CapsuleGeometry(sr, sl, 6, 12), hi ? hairHi : hairBaseMat, sx, sy, sz, hd);
+        lock.scale.set(1.02, 0.9, scZ);
         lock.rotation.set(rx, ry, rz);
       });
     }
@@ -1653,27 +1665,37 @@ export function buildBean(
       tex.colorSpace = THREE.SRGBColorSpace;
       return tex;
     };
-    const yEyeMat = new THREE.MeshBasicMaterial({ map: makeYamalEyeTex(), transparent: true, alphaTest: 0.08 });
+    const yEyeMat = new THREE.MeshBasicMaterial({
+      map: makeYamalEyeTex(),
+      transparent: true,
+      alphaTest: 0.14,
+      depthWrite: true,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      side: THREE.FrontSide,
+    });
     [-1, 1].forEach((s) => {
-      const ep = add(new THREE.PlaneGeometry(0.172, 0.16), yEyeMat, s * 0.132, 0.016, 0.362, hd);
-      ep.rotation.y = s * 0.18;
+      const ep = add(new THREE.PlaneGeometry(0.148, 0.142), yEyeMat, s * 0.128, 0.016, 0.348, hd);
+      ep.rotation.y = s * 0.31;
       ep.castShadow = false;
-      const b = add(shared.browGeo, browMat, s * 0.132, 0.118, 0.354, hd);
-      b.scale.set(1.18, 1.05, 0.78);
+      const b = add(shared.browGeo, browMat, s * 0.128, 0.116, 0.352, hd);
+      b.scale.set(1.12, 1.0, 0.72);
       b.rotation.z = Math.PI / 2 - s * 0.08;
       b.userData.s = s;
-      b.userData.baseY = 0.118;
+      b.userData.baseY = 0.116;
       u.br.push(b);
-      // Warm mustache winglet
-      const mst = add(new THREE.CapsuleGeometry(0.014, 0.056, 4, 8), browMat, s * 0.044, -0.082, 0.356, hd);
-      mst.rotation.z = Math.PI / 2 - s * 0.24;
+      // Warm mustache winglet tucked flush above mouth
+      const mst = add(new THREE.CapsuleGeometry(0.012, 0.05, 4, 8), browMat, s * 0.04, -0.08, 0.358, hd);
+      mst.rotation.z = Math.PI / 2 - s * 0.22;
       mst.castShadow = false;
     });
-    addCuteNose(-0.042, 0.368);
-    u.mS = add(new THREE.TorusGeometry(0.062, 0.012, 10, 20, Math.PI), wh, 0, -0.118, 0.348, hd);
+    addCuteNose(-0.042, 0.366);
+    u.mS = add(new THREE.TorusGeometry(0.052, 0.01, 10, 20, Math.PI), new THREE.MeshBasicMaterial({ color: 0xf8fafc, side: THREE.FrontSide }), 0, -0.11, 0.358, hd);
+    u.mS.scale.set(0.95, 0.85, 0.24);
     u.mS.rotation.z = Math.PI;
-    u.mO = add(sp(0.036), bk, 0, -0.128, 0.35, hd);
-    u.mO.scale.set(1.05, 1.15, 0.42);
+    u.mO = add(sp(0.03), new THREE.MeshBasicMaterial({ color: 0x181210, side: THREE.FrontSide }), 0, -0.124, 0.358, hd);
+    u.mO.scale.set(0.95, 1.0, 0.24);
     u.mO.visible = false;
 
     // Split blue/garnet jersey CanvasTexture with golden wave emblem & back stripes + #19
@@ -1860,23 +1882,33 @@ export function buildBean(
       tex.colorSpace = THREE.SRGBColorSpace;
       return tex;
     };
-    const brEyeMat = new THREE.MeshBasicMaterial({ map: makeCoolEyeTex(), transparent: true, alphaTest: 0.08 });
+    const brEyeMat = new THREE.MeshBasicMaterial({
+      map: makeCoolEyeTex(),
+      transparent: true,
+      alphaTest: 0.14,
+      depthWrite: true,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      side: THREE.FrontSide,
+    });
     [-1, 1].forEach((s) => {
-      const ep = add(new THREE.PlaneGeometry(0.175, 0.158), brEyeMat, s * 0.132, 0.015, 0.362, hd);
-      ep.rotation.y = s * 0.18;
+      const ep = add(new THREE.PlaneGeometry(0.148, 0.14), brEyeMat, s * 0.128, 0.015, 0.348, hd);
+      ep.rotation.y = s * 0.31;
       ep.castShadow = false;
-      const b = add(shared.browGeo, hairBk, s * 0.132, 0.114, 0.354, hd);
-      b.scale.set(1.06, 0.88, 0.72);
+      const b = add(shared.browGeo, hairBk, s * 0.128, 0.112, 0.352, hd);
+      b.scale.set(1.0, 0.84, 0.65);
       b.rotation.z = Math.PI / 2 + s * 0.13;
       b.userData.s = s;
-      b.userData.baseY = 0.114;
+      b.userData.baseY = 0.112;
       u.br.push(b);
     });
-    addCuteNose(-0.045, 0.365);
-    u.mS = add(new THREE.TorusGeometry(0.056, 0.011, 10, 20, Math.PI), bk, 0.012, -0.11, 0.348, hd);
+    addCuteNose(-0.045, 0.366);
+    u.mS = add(new THREE.TorusGeometry(0.052, 0.01, 10, 20, Math.PI), bk, 0.01, -0.106, 0.356, hd);
+    u.mS.scale.set(0.95, 0.85, 0.26);
     u.mS.rotation.z = Math.PI + 0.16;
-    u.mO = add(sp(0.034), bk, 0, -0.126, 0.35, hd);
-    u.mO.scale.set(1.0, 1.1, 0.42);
+    u.mO = add(sp(0.03), bk, 0, -0.122, 0.358, hd);
+    u.mO.scale.set(0.95, 1.0, 0.24);
     u.mO.visible = false;
 
     // Sky-blue zip hoodie graphic texture + ROCKSTAR back print + inner white graphic tee
@@ -1924,30 +1956,36 @@ export function buildBean(
     bodyMesh.material = new THREE.MeshStandardMaterial({ map: makeRockHoodieTex(), roughness: 0.58 });
     const whiteTeeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.62 });
     const silverMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.22 });
-    const innerTee = add(new THREE.BoxGeometry(0.145, 0.31, 0.046), whiteTeeMat, 0, 0.70, 0.178, torso);
+    const innerTee = add(new THREE.BoxGeometry(0.14, 0.30, 0.022), whiteTeeMat, 0, 0.70, 0.184, torso);
     innerTee.castShadow = false;
     const teePrint = add(
-      new THREE.OctahedronGeometry(0.044, 0),
-      new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.3 }),
+      new THREE.OctahedronGeometry(0.042, 0),
+      new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.36 }),
       0,
       0.72,
-      0.204,
+      0.198,
       torso
     );
-    teePrint.scale.set(1.0, 1.15, 0.28);
+    teePrint.scale.set(1.0, 1.15, 0.22);
     [-1, 1].forEach((s) => {
-      const zipTrim = add(new THREE.BoxGeometry(0.016, 0.33, 0.028), silverMat, s * 0.078, 0.70, 0.184, torso);
+      const zipTrim = add(new THREE.BoxGeometry(0.015, 0.32, 0.018), silverMat, s * 0.075, 0.70, 0.188, torso);
       zipTrim.castShadow = false;
-      // White wired earbuds tucked into each ear + draped chest cables leading to pocket!
-      const bud = add(new THREE.CapsuleGeometry(0.018, 0.032, 4, 8), whiteTeeMat, s * 0.398, -0.028, 0.035, hd);
-      bud.rotation.set(0.3, 0, s * 0.2);
-      const cableCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(s * 0.36, 0.94, 0.04),
-        new THREE.Vector3(s * 0.24, 0.83, 0.18),
-        new THREE.Vector3(s * 0.13, 0.68, 0.215),
+      // White wired earbuds & snug stems parented directly to head so turning never snaps the wire!
+      const bud = add(new THREE.CapsuleGeometry(0.018, 0.03, 4, 8), whiteTeeMat, s * 0.39, -0.026, 0.028, hd);
+      bud.rotation.set(0.28, 0, s * 0.18);
+      const earCableCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(s * 0.38, -0.03, 0.03),
+        new THREE.Vector3(s * 0.33, -0.17, 0.1),
+        new THREE.Vector3(s * 0.19, -0.28, 0.16),
+      ]);
+      const earCableMesh = add(new THREE.TubeGeometry(earCableCurve, 12, 0.008, 6, false), whiteTeeMat, 0, 0, 0, hd);
+      earCableMesh.castShadow = false;
+      const chestCableCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(s * 0.15, 0.9, 0.13),
+        new THREE.Vector3(s * 0.13, 0.72, 0.2),
         new THREE.Vector3(s * 0.09, 0.56, 0.19),
       ]);
-      const cableMesh = add(new THREE.TubeGeometry(cableCurve, 14, 0.008, 6, false), whiteTeeMat, 0, 0, 0, torso);
+      const cableMesh = add(new THREE.TubeGeometry(chestCableCurve, 12, 0.008, 6, false), whiteTeeMat, 0, 0, 0, torso);
       cableMesh.castShadow = false;
       // Cargo denim pocket flaps on thighs
       const cargo = add(
@@ -1992,36 +2030,33 @@ export function buildBean(
     const chainMesh = add(new THREE.TubeGeometry(chainCurve, 14, 0.011, 6, false), silverMat, 0, 0, 0, torso);
     chainMesh.castShadow = false;
 
-    // Layered messy dark anime hair (smooth swept capsules — matching reference volume & bangs!)
+    // Matte layered dark anime hair with clean forehead-framing bangs (no glossy helmet glare or dome bumps)
     if (hat === 0) {
-      const cap = add(new THREE.SphereGeometry(0.418, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.55), hairBk, 0, 0.082, -0.02, hd);
-      cap.scale.set(1.07, 0.98, 1.06);
-      const backVolume = add(new THREE.CapsuleGeometry(0.285, 0.22, 8, 16), hairBk, 0, -0.08, -0.19, hd);
-      backVolume.scale.set(1.2, 0.95, 0.66);
+      const blueHairBk = new THREE.MeshStandardMaterial({ color: 0x1d2334, roughness: 0.84, metalness: 0.03 });
+      const blueHairHi = new THREE.MeshStandardMaterial({ color: 0x344363, roughness: 0.76, metalness: 0.05 });
+      const cap = add(new THREE.SphereGeometry(0.394, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.48), blueHairBk, 0, 0.088, -0.028, hd);
+      cap.scale.set(1.05, 0.92, 1.04);
+      const backVolume = add(new THREE.CapsuleGeometry(0.275, 0.22, 8, 16), blueHairBk, 0, -0.08, -0.195, hd);
+      backVolume.scale.set(1.18, 0.95, 0.62);
 
       const sweptLocks: Array<[number, number, number, number, number, number, number, number, number, boolean]> = [
-        // Sleek layered crown locks hugging the skull cap smoothly
-        [0.0, 0.34, 0.04, 0.092, 0.36, -0.94, 0.0, 0.18, 0.56, true],
-        [-0.16, 0.30, 0.02, 0.084, 0.32, -0.8, -0.24, 0.65, 0.54, false],
-        [0.16, 0.30, 0.02, 0.084, 0.32, -0.8, 0.24, -0.65, 0.54, true],
-        [-0.30, 0.19, 0.01, 0.074, 0.27, -0.28, -0.4, 0.88, 0.56, false],
-        [0.30, 0.19, 0.01, 0.074, 0.27, -0.28, 0.4, -0.88, 0.56, false],
-        [-0.19, 0.28, -0.21, 0.086, 0.29, 0.88, 0.22, 0.34, 0.58, false],
-        [0.19, 0.28, -0.21, 0.086, 0.29, 0.88, -0.22, -0.34, 0.58, true],
-        [0.0, 0.36, -0.09, 0.098, 0.34, 0.76, 0.0, -0.08, 0.56, true],
-        // Signature messy layered side-swept bangs across the brow line
-        [-0.17, 0.155, 0.318, 0.068, 0.21, -0.26, -0.26, 0.56, 0.44, false],
-        [-0.03, 0.155, 0.342, 0.062, 0.19, -0.3, 0.08, 0.26, 0.4, true],
-        [0.125, 0.152, 0.324, 0.068, 0.2, -0.26, 0.26, -0.54, 0.44, false],
-        [-0.285, 0.075, 0.22, 0.058, 0.2, -0.1, -0.48, 0.28, 0.48, false],
-        [0.285, 0.075, 0.22, 0.058, 0.2, -0.1, 0.48, -0.28, 0.48, true],
-        // Feathery side tufts tucked neatly behind ears
-        [-0.345, 0.11, -0.07, 0.058, 0.21, 0.1, -0.48, 0.62, 0.48, false],
-        [0.345, 0.11, -0.07, 0.058, 0.21, 0.1, 0.48, -0.62, 0.48, false],
+        // Side-back feathered locks neatly framing head
+        [-0.285, 0.14, 0.02, 0.068, 0.24, -0.16, -0.35, 0.42, 0.45, false],
+        [0.285, 0.14, 0.02, 0.068, 0.24, -0.16, 0.35, -0.42, 0.45, true],
+        [-0.20, 0.22, -0.22, 0.078, 0.26, 0.85, 0.2, 0.32, 0.54, false],
+        [0.20, 0.22, -0.22, 0.078, 0.26, 0.85, -0.2, -0.32, 0.54, true],
+        // Clean sweeping forehead bangs above eyebrows
+        [-0.175, 0.175, 0.305, 0.054, 0.16, -0.14, -0.28, 0.48, 0.36, false],
+        [-0.03, 0.185, 0.328, 0.052, 0.17, -0.18, 0.05, 0.24, 0.34, true],
+        [0.14, 0.175, 0.308, 0.054, 0.16, -0.14, 0.28, -0.48, 0.36, false],
+        [-0.295, 0.065, 0.205, 0.048, 0.18, -0.06, -0.46, 0.22, 0.4, false],
+        [0.295, 0.065, 0.205, 0.048, 0.18, -0.06, 0.46, -0.22, 0.4, true],
+        [-0.335, 0.10, -0.075, 0.052, 0.2, 0.1, -0.48, 0.62, 0.42, false],
+        [0.335, 0.10, -0.075, 0.052, 0.2, 0.1, 0.48, -0.62, 0.42, false],
       ];
       sweptLocks.forEach(([sx, sy, sz, sr, sl, rx, ry, rz, scZ, hi]) => {
-        const lock = add(new THREE.CapsuleGeometry(sr, sl, 6, 12), hi ? hairHi : hairBk, sx, sy, sz, hd);
-        lock.scale.set(1.06, 0.94, scZ);
+        const lock = add(new THREE.CapsuleGeometry(sr, sl, 6, 12), hi ? blueHairHi : blueHairBk, sx, sy, sz, hd);
+        lock.scale.set(1.02, 0.9, scZ);
         lock.rotation.set(rx, ry, rz);
       });
     }

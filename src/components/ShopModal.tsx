@@ -50,7 +50,7 @@ import {
   type ShopWheelDef,
   type ShopWheelSlice,
 } from '../game/shopCatalog';
-import { getCachedThumbnail, prefetchCategoryThumbnails } from '../game/thumbnails';
+import { getCachedThumbnail, prefetchCategoryThumbnails, prefetchSpecificThumbnails } from '../game/thumbnails';
 import { CoinIcon, CosmeticCardArt, GemIcon } from './GameIcons';
 
 interface ShopModalProps {
@@ -146,14 +146,20 @@ const InspectCanvas3D: React.FC<{
     renderer.domElement.style.height = '100%';
     host.appendChild(renderer.domElement);
 
-    // Clean studio lights
-    scene.add(new THREE.HemisphereLight(0xbce7ff, 0x26466d, 0.95));
-    const key = new THREE.DirectionalLight(0xfff5db, 1.75);
-    key.position.set(3.2, 5.4, 4.2);
+    // Balanced 360° studio lighting rig (Hemisphere + Key + Fill + dual Rim prevents sudden face dimming during drag)
+    scene.add(new THREE.HemisphereLight(0xdbeafe, 0x334155, 1.12));
+    const key = new THREE.DirectionalLight(0xfff7e6, 1.25);
+    key.position.set(2.8, 4.8, 4.4);
     scene.add(key);
-    const rim = new THREE.DirectionalLight(0x4dd0ff, 0.75);
-    rim.position.set(-4, 3, -3.5);
-    scene.add(rim);
+    const fill = new THREE.DirectionalLight(0xe0f2fe, 0.92);
+    fill.position.set(-3.4, 2.8, 3.8);
+    scene.add(fill);
+    const rimLeft = new THREE.DirectionalLight(0x7dd3fc, 0.78);
+    rimLeft.position.set(-4.0, 3.0, -3.5);
+    scene.add(rimLeft);
+    const rimRight = new THREE.DirectionalLight(0xfde68a, 0.56);
+    rimRight.position.set(4.0, 2.8, -3.2);
+    scene.add(rimRight);
 
     // Circular Fortnite-style inspect platform
     const padGeo = new THREE.CylinderGeometry(1.38, 1.56, 0.16, 40);
@@ -252,8 +258,21 @@ const InspectCanvas3D: React.FC<{
         const emStyle = target.cat === 'em' ? (EMOTES[target.index]?.style ?? 'festive') : 'festive';
         poseCelebrationBean(hero, emStyle, elapsed);
       } else {
-        poseCelebrationBean(hero, 'wave', Math.sin(elapsed * 1.4) * 0.2);
+        // Natural relaxed showcase stance (avoids repetitive permanently-raised arm)
+        const u = hero.userData as {
+          aL?: THREE.Object3D;
+          aR?: THREE.Object3D;
+          eL?: THREE.Object3D;
+          eR?: THREE.Object3D;
+          head?: THREE.Object3D;
+        };
+        const sway = Math.sin(elapsed * 1.6);
         hero.position.y = Math.sin(elapsed * 2.2) * 0.025;
+        if (u.aL) u.aL.rotation.set(0.08 + sway * 0.06, 0, -0.22 - sway * 0.04);
+        if (u.aR) u.aR.rotation.set(-0.08 - sway * 0.06, 0, 0.22 + sway * 0.04);
+        if (u.eL) u.eL.rotation.set(-0.18, 0, 0);
+        if (u.eR) u.eR.rotation.set(-0.22, 0, 0);
+        if (u.head) u.head.rotation.set(Math.sin(elapsed * 1.1) * 0.03, Math.sin(elapsed * 0.9) * 0.09, 0);
       }
       if (trailOrb) {
         trailOrb.rotation.z = elapsed * 2.2;
@@ -348,9 +367,16 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       }
     });
     if (Object.keys(seed).length > 0) setThumbs((p) => ({ ...p, ...seed }));
+    const priorityTargets = SHOP_OFFERS
+      .filter((o) => o.previewTarget && (o.section === 'offers' || o.section === 'bundles'))
+      .map((o) => o.previewTarget!);
+    const cancelPriority = prefetchSpecificThumbnails(priorityTargets, (b) =>
+      setThumbs((p) => ({ ...p, ...b }))
+    );
     const cancelSk = prefetchCategoryThumbnails('sk', (b) => setThumbs((p) => ({ ...p, ...b })));
     const cancelEm = prefetchCategoryThumbnails('em', (b) => setThumbs((p) => ({ ...p, ...b })));
     return () => {
+      cancelPriority();
       cancelSk();
       cancelEm();
     };

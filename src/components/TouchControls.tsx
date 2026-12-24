@@ -304,7 +304,11 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
           onPointerDown={() => setHold('D', true)}
           onPointerUp={() => setHold('D', false)}
           onPointerCancel={() => setHold('D', false)}
-          className={`pointer-events-auto touch-none fixed right-[66px] bottom-[84px] sm:right-[74px] sm:bottom-[90px] flex h-13 w-13 sm:h-14 sm:w-14 items-center justify-center rounded-full border-2 shadow-[inset_0_3px_0_rgba(255,255,255,0.55),inset_0_-4px_0_rgba(6,78,59,0.7),0_5px_0_#081229,0_8px_20px_rgba(0,0,0,0.45)] active:scale-95 ${
+          style={{
+            right: 'max(4.4rem, calc(env(safe-area-inset-right, 0px) + 3.9rem))',
+            bottom: 'max(5.85rem, calc(env(safe-area-inset-bottom, 0px) + 5.35rem))',
+          }}
+          className={`pointer-events-auto touch-none fixed flex h-13 w-13 sm:h-14 sm:w-14 items-center justify-center rounded-full border-2 shadow-[inset_0_3px_0_rgba(255,255,255,0.55),inset_0_-4px_0_rgba(6,78,59,0.7),0_5px_0_#081229,0_8px_20px_rgba(0,0,0,0.45)] active:scale-95 ${
             superReady || superActive
               ? 'anim-super-pulse border-[#dcfce7] bg-gradient-to-b from-[#86efac] via-[#22c55e] to-[#15803d]'
               : 'border-[#86efac]/75 bg-gradient-to-b from-[#4ade80]/85 via-[#16a34a]/85 to-[#14532d]/90'

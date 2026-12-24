@@ -9,6 +9,7 @@ import {
   type OnlineSoccerStatePayload,
 } from '../../firebase/soccerOnline';
 import {
+  capFreezeTimer,
   clampBallInGoalCage,
   ClockOffsetTracker,
   computeCrowdMatchDynamics,
@@ -75,7 +76,7 @@ interface SoccerPlayer {
 }
 
 const FIXED_DT = 1 / 120;
-const GOAL_CELEBRATE_DUR = 3.85;
+const GOAL_CELEBRATE_DUR = 2.05;
 const CONFETTI_COLORS = [0xffd700, 0xff1744, 0x00e5ff, 0x76ff03];
 const SUPER_ORDER: SoccerSuperType[] = ['fireball', 'freeze', 'giant', 'minigoal'];
 const AI_PERSONALITIES: Array<{ id: SoccerAiPersonality; label: string }> = [
@@ -1074,7 +1075,7 @@ export function buildSoccerMode(ctx: ModeBuilderContext): ModeController {
   const bm = mkMesh(new THREE.SphereGeometry(0.7, 32, 24), ballM, 0, 5.5, 0);
   const b = { p: bm.position, v: new THREE.Vector3(0, 0, 0), spinZ: 0, sq: 0, sqA: 'y' as 'x' | 'y', radius: 0.7 };
 
-  const ballTrailGeo = new THREE.SphereGeometry(0.68, 16, 12);
+  const ballTrailGeo = new THREE.SphereGeometry(0.34, 12, 10);
   const ballTrailMeshes: THREE.Mesh[] = [];
   for (let i = 0; i < 6; i++) {
     const tMat = new THREE.MeshBasicMaterial({
@@ -1170,17 +1171,21 @@ export function buildSoccerMode(ctx: ModeBuilderContext): ModeController {
   auraP2.rotation.x = Math.PI / 2;
   auraP2.castShadow = false;
 
-  const iceGeo = new THREE.BoxGeometry(2.2, 3.4, 2.2);
-  const iceMat = new THREE.MeshStandardMaterial({
-    color: 0x80deea,
+  // Sleek low-profile frost floor ring (no giant transparent box trapping the character)
+  const iceGeo = new THREE.TorusGeometry(0.95, 0.1, 8, 28);
+  const iceMat = new THREE.MeshBasicMaterial({
+    color: 0x38bdf8,
     transparent: true,
-    opacity: 0.55,
-    roughness: 0.1,
-    metalness: 0.2,
+    opacity: 0.78,
+    depthWrite: false,
   });
-  const aiIceBox = mkMesh(iceGeo, iceMat, 7, 1.7, 0);
+  const aiIceBox = mkMesh(iceGeo, iceMat, 7, 0.08, 0);
+  aiIceBox.rotation.x = Math.PI / 2;
+  aiIceBox.castShadow = false;
   aiIceBox.visible = false;
-  const meIceBox = mkMesh(iceGeo, iceMat, -7, 1.7, 0);
+  const meIceBox = mkMesh(iceGeo, iceMat, -7, 0.08, 0);
+  meIceBox.rotation.x = Math.PI / 2;
+  meIceBox.castShadow = false;
   meIceBox.visible = false;
 
   const save = callbacks.getSave();
@@ -1429,6 +1434,8 @@ export function buildSoccerMode(ctx: ModeBuilderContext): ModeController {
     ai.imp = 0;
     me.pw = 0;
     ai.pw = 0;
+    me.ice = 0;
+    ai.ice = 0;
     goalCelebrationHud = null;
     activeGoalCeToken = 0;
     netF = 0;
@@ -1527,7 +1534,7 @@ export function buildSoccerMode(ctx: ModeBuilderContext): ModeController {
       const ownedGoalSong = pickRandomOwnedGoalEmoteAudio(callbacks.getSave().own);
       sfx.playGoalAnthem({
         totalSec: GOAL_CELEBRATE_DUR,
-        holdEndSec: 2.65,
+        holdEndSec: 1.35,
         volume: 0.72,
         audioUrlOverride: ownedGoalSong,
       });
@@ -1605,11 +1612,13 @@ export function buildSoccerMode(ctx: ModeBuilderContext): ModeController {
       p1Name: p1DisplayLabel,
       aiName: p2DisplayLabel,
       myFrozen: (isOnlineGuest ? ai.ice : me.ice) > 0,
+      myFrozenSec: Number(Math.max(0, isOnlineGuest ? ai.ice : me.ice).toFixed(1)),
       streakCount: isLocal2p ? 0 : (save.soccerStreak ?? 0),
       matchType,
       p2Super: Math.floor(aiCharge),
       p2DashReady: ai.dashCd <= 0,
       p2Frozen: ai.ice > 0,
+      p2FrozenSec: Number(Math.max(0, ai.ice).toFixed(1)),
       p2NextPower: SUPER_ORDER[p2SuperIdx % SUPER_ORDER.length],
       onlineStatus: isOnline ? onlineStatus : undefined,
       onlineTransport: isOnline ? p2pChannel?.getTransport() ?? 'relay' : null,
@@ -1835,7 +1844,7 @@ export function buildSoccerMode(ctx: ModeBuilderContext): ModeController {
     if (o.giant > 0) o.giant -= dt;
     o.sc += (targetScale - o.sc) * Math.min(1, dt * 10);
 
-    const accel = (o.y > 0.05 ? 14 : 24) * dt;
+    const accel = (o.y > 0.05 ? 18 : 24) * dt;
     const smoothVx = o.vx - o.imp + (vx - (o.vx - o.imp)) * Math.min(1, accel);
     o.vx = smoothVx + o.imp;
     o.imp *= Math.pow(0.86, dt * 60);
@@ -1852,7 +1861,7 @@ export function buildSoccerMode(ctx: ModeBuilderContext): ModeController {
       particles.emit(o.x, 0.18, 0, isIce ? 0xbae6fd : 0x4ade80, 3, 2.8, 7, 0.34, 0.7);
       particles.emitSmoke(o.x, 0.16, 0, isIce ? 0xe0f7fa : 0xb39776, 2, 1.8, 1.3, 0.52, 0.95);
     }
-    o.vy -= (o.vy > 0 ? 32 : 58) * dt;
+    o.vy -= (o.vy > 0 ? 28 : 52) * dt;
     o.y += o.vy * dt;
     if (o.y <= 0) {
       if (o.vy < -7) {
@@ -2375,9 +2384,9 @@ export function buildSoccerMode(ctx: ModeBuilderContext): ModeController {
         meShadow.position.x = me.x;
         aiShadow.position.x = ai.x;
         aiIceBox.visible = ai.ice > 0;
-        aiIceBox.position.set(ai.x, ai.y + 1.7, 0);
+        aiIceBox.position.set(ai.x, 0.08, 0);
         meIceBox.visible = me.ice > 0;
-        meIceBox.position.set(me.x, me.y + 1.7, 0);
+        meIceBox.position.set(me.x, 0.08, 0);
         arrow.position.set(ai.x, ai.y + 4.9 * ai.sc + Math.sin(t * 5) * 0.15, 0);
         arrowP2.visible = false;
         aura.position.set(me.x, me.y + 0.15, 0);
@@ -2525,7 +2534,7 @@ export function buildSoccerMode(ctx: ModeBuilderContext): ModeController {
             me.pw = 6.5;
             activePowerLabel = 'كرة نارية!';
           } else if (chosenSuper === 'freeze') {
-            ai.ice = 3.2;
+            ai.ice = capFreezeTimer(ai.ice, 2.4);
             sfx.iceCrack();
             triggerEmote('ai', 'freeze');
             activePowerLabel = 'تجميد الخصم!';
@@ -2536,7 +2545,7 @@ export function buildSoccerMode(ctx: ModeBuilderContext): ModeController {
             miniGoalTimer = 7.0;
             activePowerLabel = 'مرمى مصغّر!';
           }
-          activePowerLabelT = 3.2;
+          activePowerLabelT = 2.4;
           callbacks.onBannerMsg(activePowerLabel);
         } else {
           aiCharge = 0;
@@ -2550,7 +2559,7 @@ export function buildSoccerMode(ctx: ModeBuilderContext): ModeController {
             ai.pw = 6.5;
             lbl = `${p2DisplayLabel}: كرة نارية!`;
           } else if (chosenSuper === 'freeze') {
-            me.ice = 3.2;
+            me.ice = capFreezeTimer(me.ice, 2.4);
             sfx.iceCrack();
             triggerEmote('me', 'freeze');
             lbl = `${p2DisplayLabel}: تجميد!`;
@@ -2599,9 +2608,9 @@ export function buildSoccerMode(ctx: ModeBuilderContext): ModeController {
       auraP2.scale.setScalar((1 + Math.sin(t * 12) * 0.1) * ai.sc);
 
       aiIceBox.visible = ai.ice > 0;
-      aiIceBox.position.set(ai.x, ai.y + 1.7, 0);
+      aiIceBox.position.set(ai.x, 0.08, 0);
       meIceBox.visible = me.ice > 0;
-      meIceBox.position.set(me.x, me.y + 1.7, 0);
+      meIceBox.position.set(me.x, 0.08, 0);
 
       ballM.emissive.setHex(me.pw > 0 || ai.pw > 0 ? 0xff3d00 : 0x000000);
       ballM.emissiveIntensity = me.pw > 0 || ai.pw > 0 ? 0.85 : 0;
@@ -2676,22 +2685,13 @@ export function buildSoccerMode(ctx: ModeBuilderContext): ModeController {
         physAccum -= FIXED_DT;
 
         if (goalCelebrateT > 0) {
-          // Stop chasing & kicking ball during celebration: scorer celebrates joyfully, conceder hangs head sad!
-          const leftScored = goalSide > 0;
-          const scorer = leftScored ? me : ai;
-          const conceder = leftScored ? ai : me;
-          const scorerSpot = leftScored ? -2.8 : 2.8;
-          const concederSpot = leftScored ? 4.8 : -4.8;
-          scorer.vx *= 0.85;
-          conceder.vx *= 0.85;
-          scorer.vy = 0;
-          conceder.vy = 0;
-          scorer.y = 0;
-          conceder.y = 0;
-          scorer.k = 0;
-          conceder.k = 0;
-          scorer.x += (scorerSpot - scorer.x) * Math.min(1, FIXED_DT * 3.8);
-          conceder.x += (concederSpot - conceder.x) * Math.min(1, FIXED_DT * 3.2);
+          // Keep players responsive during the short goal celebration instead of locking input
+          stepPlayer(me, vxInput, jumped && physAccum < FIXED_DT * 1.1, false, false, FIXED_DT);
+          if (isLocal2p || isOnlineHost) {
+            stepPlayer(ai, p2Vx, p2Jumped && physAccum < FIXED_DT * 1.1, false, false, FIXED_DT);
+          } else {
+            stepPlayer(ai, 0, false, false, false, FIXED_DT);
+          }
           continue;
         }
 
@@ -2726,9 +2726,8 @@ export function buildSoccerMode(ctx: ModeBuilderContext): ModeController {
             if (aiAct.wantSuper && aiCharge >= 100 && df >= 1) {
               aiCharge = 0;
               if (Math.random() < 0.45 && me.ice <= 0) {
-                me.ice = 2.1;
+                me.ice = capFreezeTimer(me.ice, 2.0);
                 sfx.iceCrack();
-                callbacks.onBannerMsg('الخصم جمّدك! اضغط بسرعة للتحرر!');
               } else {
                 ai.pw = 4.5;
               }
@@ -3008,41 +3007,41 @@ export function buildSoccerMode(ctx: ModeBuilderContext): ModeController {
       bm.rotation.z -= (b.v.x * effSimDt) / Math.max(0.4, b.radius);
       const bSpeed = Math.hypot(b.v.x, b.v.y);
 
-      // Sleek Translucent Motion Trail Behind Moving / Fireball Shots
-      const trailActive = goalCelebrateT <= 0 && (bSpeed > 4.2 || me.pw > 0 || ai.pw > 0);
-      const trailLen = clamp(bSpeed * 0.045, 0.35, 1.35);
+      // Sleek Compact Motion Trail Behind Moving / Fireball Shots (clear sightlines)
+      const trailActive = goalCelebrateT <= 0 && (bSpeed > 9.0 || me.pw > 0 || ai.pw > 0);
+      const trailLen = clamp(bSpeed * 0.032, 0.24, 0.82);
       const vxDir = bSpeed > 0.5 ? b.v.x / bSpeed : -1;
       const vyDir = bSpeed > 0.5 ? b.v.y / bSpeed : 0;
       const vAngle = Math.atan2(vyDir, vxDir);
       for (let i = 0; i < ballTrailMeshes.length; i++) {
         const tm = ballTrailMeshes[i];
         const tMat = tm.material as THREE.MeshBasicMaterial;
-        if (!trailActive) {
+        if (!trailActive || i >= 4) {
           tm.visible = false;
           continue;
         }
         tm.visible = true;
-        const distBack = (i + 1) * trailLen * 0.42 * ballRelScale;
-        tm.position.set(b.p.x - vxDir * distBack, Math.max(0.32, b.p.y - vyDir * distBack), -0.05 - i * 0.03);
+        const distBack = (i + 1) * trailLen * 0.36 * ballRelScale;
+        tm.position.set(b.p.x - vxDir * distBack, Math.max(0.32, b.p.y - vyDir * distBack), -0.08 - i * 0.03);
         tm.rotation.set(0, 0, vAngle);
-        const sFade = (1 - i * 0.12) * ballRelScale;
-        tm.scale.set(sFade * (1.28 + trailLen * 0.32), sFade * 0.86, sFade * 0.86);
-        tMat.color.setHex(me.pw > 0 || ai.pw > 0 ? 0xff9100 : i % 2 === 0 ? 0xbfefff : 0xffffff);
-        tMat.opacity = clamp((bSpeed / 22 + 0.08) * (0.28 - i * 0.04), 0.03, 0.32);
+        const sFade = (1 - i * 0.18) * ballRelScale;
+        tm.scale.set(sFade * (0.62 + trailLen * 0.18), sFade * 0.48, sFade * 0.48);
+        tMat.color.setHex(me.pw > 0 || ai.pw > 0 ? 0xff9100 : 0x7dd3fc);
+        tMat.opacity = clamp((bSpeed / 28 + 0.04) * (0.18 - i * 0.035), 0.02, 0.18);
       }
 
-      if (bSpeed > 14 && Math.random() < 0.85) {
+      if (bSpeed > 18 && Math.random() < 0.55) {
         const isFire = me.pw > 0 || ai.pw > 0;
         particles.emit(
           b.p.x,
           b.p.y,
           0,
-          isFire ? 0xff3d00 : bSpeed > 22 ? 0xff9100 : 0x7dd3fc,
-          isFire ? 2 : 1,
-          0.9,
+          isFire ? 0xff3d00 : bSpeed > 24 ? 0xff9100 : 0x7dd3fc,
+          1,
+          0.6,
           0,
-          0.28,
-          isFire ? 1.55 : 1.18
+          0.22,
+          isFire ? 0.92 : 0.72
         );
         if (isFire || bSpeed > 20) {
           particles.emitSpark(

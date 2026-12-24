@@ -372,8 +372,8 @@ export function clampBallInGoalCage(params: {
 }): { x: number; y: number; vx: number; vy: number; hitNet: boolean } {
   const { radius, pitchHalfLength, goalHeight, side } = params;
   const depth = params.goalDepth ?? 3.0;
-  const minDepthX = pitchHalfLength + 0.14;
-  const maxDepthX = pitchHalfLength + Math.max(radius + 0.25, depth - 0.14 - radius);
+  const minDepthX = pitchHalfLength + 0.16;
+  const maxDepthX = pitchHalfLength + Math.max(radius + 0.25, depth - 0.22 - radius);
   let x = params.x;
   let y = params.y;
   let vx = params.vx;
@@ -387,23 +387,62 @@ export function clampBallInGoalCage(params: {
   } else if (signedDepth > maxDepthX) {
     x = side * maxDepthX;
     if (side * vx > 0) {
-      vx = -vx * 0.22;
+      vx = -side * Math.max(1.2, Math.abs(vx) * 0.34);
+      hitNet = true;
+    } else if (Math.abs(vx) < 0.8) {
+      // Gently release slow ball resting against the back net mesh
+      vx = -side * 1.1;
+    }
+  }
+
+  const maxY = Math.max(radius + 0.08, goalHeight - 0.22 - radius);
+  if (y < radius) {
+    y = radius;
+    if (vy < 0) vy = -vy * 0.32;
+    vx *= 0.86;
+  } else if (y > maxY) {
+    y = maxY;
+    if (vy >= -0.4) {
+      vy = -Math.max(1.6, Math.abs(vy) * 0.36);
       hitNet = true;
     }
   }
 
-  const maxY = Math.max(radius + 0.05, goalHeight - 0.14 - radius);
-  if (y < radius) {
-    y = radius;
-    if (vy < 0) vy = -vy * 0.32;
-    vx *= 0.84;
-  } else if (y > maxY) {
-    y = maxY;
-    if (vy > 0) {
-      vy = -vy * 0.24;
-      hitNet = true;
-    }
+  // Prevent corner hanging: if trapped near upper back corner with low speed, push cleanly down & out
+  if (signedDepth > maxDepthX - 0.35 && y > maxY - 0.55 && Math.hypot(vx, vy) < 2.2) {
+    vx = -side * 1.8;
+    vy = Math.min(vy, -2.4);
   }
 
   return { x, y, vx, vy, hitNet };
 }
+
+export const SOCCER_MAX_FREEZE_SEC = 2.6;
+
+export function capFreezeTimer(
+  currentSec: number,
+  incomingSec: number,
+  maxSec = SOCCER_MAX_FREEZE_SEC
+): number {
+  const safeMax = Math.max(0.5, Number.isFinite(maxSec) ? maxSec : SOCCER_MAX_FREEZE_SEC);
+  const safeCur = Math.max(0, Number.isFinite(currentSec) ? currentSec : 0);
+  const safeIn = Math.max(0, Number.isFinite(incomingSec) ? incomingSec : 0);
+  // Refresh up to cap without unbounded stacking
+  return Math.min(safeMax, Math.max(safeCur, safeIn));
+}
+
+export type SoccerBannerSlot = 'none' | 'winner' | 'goal' | 'frozen' | 'power';
+
+export function resolveSoccerBannerPriority(state: {
+  hasWinnerCelebration: boolean;
+  hasGoalCelebration: boolean;
+  isFrozen: boolean;
+  hasPowerLabel: boolean;
+}): SoccerBannerSlot {
+  if (state.hasWinnerCelebration) return 'winner';
+  if (state.hasGoalCelebration) return 'goal';
+  if (state.isFrozen) return 'frozen';
+  if (state.hasPowerLabel) return 'power';
+  return 'none';
+}
+
