@@ -1,0 +1,185 @@
+{
+  "entities": {
+    "PlayerProfile": {
+      "title": "PlayerProfile",
+      "description": "Private player progression, equipped cosmetics, stats, daily challenges, and game/controller settings.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the player."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Player display name."
+        },
+        "coins": { "type": "integer", "description": "Player coin balance." },
+        "gems": { "type": "integer", "description": "Player gem balance." },
+        "xp": { "type": "integer", "description": "Total experience points." },
+        "sk": { "type": "integer", "description": "Equipped skin index (0..30)." },
+        "hat": { "type": "integer", "description": "Equipped hat index (0..20)." },
+        "tr": { "type": "integer", "description": "Equipped trail index." },
+        "kt": { "type": "integer", "description": "Equipped kart index." },
+        "wp": { "type": "integer", "description": "Equipped weapon skin index." },
+        "own": {
+          "type": "array",
+          "description": "Bounded list of owned item IDs (max 120)."
+        },
+        "snd": { "type": "integer", "description": "Audio toggle (0 or 1)." },
+        "gq": { "type": "integer", "description": "Graphics quality (0 or 1)." },
+        "sens": { "type": "number", "description": "Camera sensitivity (0.4 to 2.0)." },
+        "df": { "type": "integer", "description": "AI difficulty (0, 1, or 2)." },
+        "st": { "type": "object", "description": "Cumulative player gameplay stats." },
+        "ac": { "type": "object", "description": "Claimed achievement flags." },
+        "ch": { "type": "object", "description": "Daily challenges state (d, l, and optional daily refresh counter r)." },
+        "lg": { "type": "object", "description": "Daily login streak state." },
+        "soccerStreak": { "type": "integer", "description": "Current Super Soccer win streak." },
+        "soccerArena": { "type": "string", "description": "Preferred stadium theme." },
+        "controllerCfg": {
+          "type": "object",
+          "description": "Gamepad deadzone, curve preset, invertY, vibration, aim assist, and D-Pad emote preferences."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of profile creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last profile update."
+        }
+      },
+      "required": [
+        "uid", "displayName", "coins", "gems", "xp",
+        "sk", "hat", "tr", "kt", "wp", "own",
+        "snd", "gq", "sens", "df", "st", "ac", "ch", "lg",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public non-PII competitive player ranking summary.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the player."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Public player name."
+        },
+        "sk": { "type": "integer", "description": "Equipped skin index." },
+        "hat": { "type": "integer", "description": "Equipped hat index." },
+        "xp": { "type": "integer", "description": "Total experience points for ranking." },
+        "wins": { "type": "integer", "description": "Total wins." },
+        "goals": { "type": "integer", "description": "Total soccer goals." },
+        "kills": { "type": "integer", "description": "Total FPS eliminations." },
+        "isPublic": { "type": "boolean", "description": "Explicit public visibility opt-in flag." },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last leaderboard update."
+        }
+      },
+      "required": ["uid", "displayName", "sk", "hat", "xp", "wins", "goals", "kills", "isPublic", "updatedAt"]
+    },
+    "SoccerRoom": {
+      "title": "SoccerRoom",
+      "description": "Real-time 1v1 Online Super Soccer room for host/guest matchmaking and synced match physics.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "maxLength": 64 },
+        "code": { "type": "string", "minLength": 4, "maxLength": 8 },
+        "mode": { "type": "string", "enum": ["quick", "private"] },
+        "arena": { "type": "string", "enum": ["classic", "night", "ice"] },
+        "status": { "type": "string", "enum": ["waiting", "playing", "finished"] },
+        "hostUid": { "type": "string", "maxLength": 128 },
+        "guestUid": { "type": ["string", "null"] },
+        "hostName": { "type": "string", "maxLength": 40 },
+        "guestName": { "type": "string", "maxLength": 40 },
+        "hostSk": { "type": "integer" },
+        "hostHat": { "type": "integer" },
+        "guestSk": { "type": "integer" },
+        "guestHat": { "type": "integer" },
+        "state": { "type": "object", "description": "Host-authoritative compact match state snapshot." },
+        "guestInput": { "type": "object", "description": "Guest compact controls & quick-chat triggers." },
+        "rtcOffer": { "type": ["string", "null"], "maxLength": 4096, "description": "Host WebRTC SDP offer JSON for low-latency P2P sync." },
+        "rtcAnswer": { "type": ["string", "null"], "maxLength": 4096, "description": "Guest WebRTC SDP answer JSON." },
+        "rtcHostIce": { "type": "array", "description": "Bounded host ICE candidates (max 24)." },
+        "rtcGuestIce": { "type": "array", "description": "Bounded guest ICE candidates (max 24)." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "roomId", "code", "mode", "arena", "status",
+        "hostUid", "guestUid", "hostName", "guestName",
+        "hostSk", "hostHat", "guestSk", "guestHat",
+        "state", "guestInput", "createdAt", "updatedAt"
+      ]
+    },
+    "Squad": {
+      "title": "Squad",
+      "description": "Real-time 4-player lobby squad with live member cosmetics, ready states, and synced emotes.",
+      "type": "object",
+      "properties": {
+        "squadId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hostUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberUids": { "type": "array", "description": "Bounded list of human Firebase Auth UIDs (1..4)." },
+        "members": { "type": "array", "description": "Bounded list of squad member display objects (1..4)." },
+        "activeEmote": { "type": ["object", "null"], "description": "Optional synced emote event { uid, emoteIdx, startedAtMs, instanceId? }." },
+        "pendingLaunch": { "type": ["object", "null"], "description": "Optional host-triggered instant squad match launch { launchId, mode, arena, matchType, roomId?, launchedAtMs }." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["squadId", "hostUid", "memberUids", "members", "activeEmote", "createdAt", "updatedAt"]
+    },
+    "SquadInvite": {
+      "title": "SquadInvite",
+      "description": "Pending or resolved squad invitation between two players.",
+      "type": "object",
+      "properties": {
+        "inviteId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "toUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "squadId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["inviteId", "fromUid", "fromName", "toUid", "squadId", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/players/{playerId}": {
+      "schema": { "$ref": "#/entities/PlayerProfile" },
+      "description": "Stores each authenticated user's private progression, cosmetics, stats, challenges, and settings."
+    },
+    "/leaderboard/{playerId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Stores public non-PII ranking summaries for the arena leaderboard."
+    },
+    "/soccerRooms/{roomId}": {
+      "schema": { "$ref": "#/entities/SoccerRoom" },
+      "description": "Real-time 1v1 online Super Soccer rooms."
+    },
+    "/squads/{squadId}": {
+      "schema": { "$ref": "#/entities/Squad" },
+      "description": "Real-time 4-player lobby squads with live emote sync."
+    },
+    "/squadInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/SquadInvite" },
+      "description": "Squad invitation documents filtered by recipient UID."
+    }
+  }
+}

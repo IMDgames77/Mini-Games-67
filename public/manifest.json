@@ -1,0 +1,56 @@
+{
+  "id": "/",
+  "name": "ساحة الأبطال - Hero Arena 3D",
+  "short_name": "أبطال 3D",
+  "description": "لعبة ثلاثية الأبعاد متعددة الأنماط: سوبر سوكر، كلاش سكواد 4v4، وسباق الكارت.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "categories": ["games", "entertainment"],
+  "background_color": "#0b1020",
+  "theme_color": "#0b1020",
+  "dir": "rtl",
+  "lang": "ar",
+  "shortcuts": [
+    {
+      "name": "سوبر سوكر",
+      "short_name": "سوكر",
+      "url": "/?autostart=1&mode=HEADBALL",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "الذئب الوحيد FPS",
+      "short_name": "شوتر",
+      "url": "/?autostart=1&mode=LONEWOLF",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "سباق الكارت",
+      "short_name": "كارت",
+      "url": "/?autostart=1&mode=RACING",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ],
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

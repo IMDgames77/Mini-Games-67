@@ -1,0 +1,6 @@
+{
+  "name": "ساحة الفاصوليا",
+  "description": "لعبة ثلاثية الأبعاد متعددة الأنماط: سوبر سوكر، الذئب الوحيد FPS، وسباق الكارت مع تخصيص الشخصية والحفظ السحابي.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,253 @@
+import tailwindcss from '@tailwindcss/vite';
+import react from '@vitejs/plugin-react';
+import fs from 'fs';
+import path from 'path';
+import {fileURLToPath} from 'url';
+import {defineConfig} from 'vite';
+import {VitePWA} from 'vite-plugin-pwa';
+
+const rootDir = path.dirname(fileURLToPath(import.meta.url));
+
+function readAppVersion(): string {
+  try {
+    const rulesSrc = fs.readFileSync(path.resolve(rootDir, 'src/game/rules.ts'), 'utf-8');
+    const m = rulesSrc.match(/export\s+const\s+APP_VERSION\s*=\s*'([^']+)'/);
+    return m?.[1] || '2.4.0';
+  } catch {
+    return '2.4.0';
+  }
+}
+
+export default defineConfig(({command}) => {
+  const appVersion = readAppVersion();
+  const buildId = command === 'build' ? `b-${Date.now().toString(36)}` : 'dev';
+  const otaOrigin =
+    process.env.VITE_OTA_ORIGIN ||
+    'https://ais-pre-zhr2z73iphbm66nsld2rkf-722492838451.europe-west3.run.app';
+  const otaBundleUrl = process.env.VITE_OTA_BUNDLE_URL || '';
+
+  return {
+    define: {
+      __APP_BUILD_ID__: JSON.stringify(buildId),
+      __OTA_ORIGIN__: JSON.stringify(otaOrigin),
+    },
+    plugins: [
+      react(),
+      tailwindcss(),
+      VitePWA({
+        registerType: 'autoUpdate',
+        includeAssets: [
+          'icon.svg',
+          'apple-touch-icon.png',
+          'pwa-192x192.png',
+          'pwa-512x512.png',
+          'pwa-maskable-512x512.png',
+          'audio/goal-anthem.opus',
+        ],
+        manifest: {
+          id: '/',
+          name: 'ساحة الأبطال - Hero Arena 3D',
+          short_name: 'أبطال 3D',
+          description: 'لعبة ثلاثية الأبعاد متعددة الأنماط: سوبر سوكر، كلاش سكواد 4v4، وسباق الكارت.',
+          theme_color: '#0b1020',
+          background_color: '#0b1020',
+          display: 'fullscreen',
+          display_override: ['fullscreen', 'standalone'],
+          orientation: 'landscape',
+          categories: ['games', 'entertainment'],
+          dir: 'rtl',
+          lang: 'ar',
+          start_url: '/',
+          scope: '/',
+          shortcuts: [
+            {
+              name: 'سوبر سوكر',
+              short_name: 'سوكر',
+              url: '/?autostart=1&mode=HEADBALL',
+              icons: [{src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png'}],
+            },
+            {
+              name: 'الذئب الوحيد FPS',
+              short_name: 'شوتر',
+              url: '/?autostart=1&mode=LONEWOLF',
+              icons: [{src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png'}],
+            },
+            {
+              name: 'سباق الكارت',
+              short_name: 'كارت',
+              url: '/?autostart=1&mode=RACING',
+              icons: [{src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png'}],
+            },
+          ],
+          icons: [
+            {
+              src: '/pwa-192x192.png',
+              sizes: '192x192',
+              type: 'image/png',
+              purpose: 'any',
+            },
+            {
+              src: '/pwa-512x512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'any',
+            },
+            {
+              src: '/pwa-maskable-512x512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'maskable',
+            },
+          ],
+        },
+        workbox: {
+          cleanupOutdatedCaches: true,
+          skipWaiting: true,
+          clientsClaim: true,
+          maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          globIgnores: ['**/version.json'],
+          navigateFallbackDenylist: [/^\/version\.json/],
+          runtimeCaching: [
+            {
+              urlPattern: /\/version\.json$/i,
+              handler: 'NetworkOnly',
+            },
+            {
+              urlPattern: /\/(audio|assets\/aistudio)\/.*\.(mp3|opus)$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'game-audio-cache',
+                expiration: {
+                  maxEntries: 24,
+                  maxAgeSeconds: 60 * 60 * 24 * 90,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'google-fonts-cache',
+                expiration: {
+                  maxEntries: 10,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'gstatic-fonts-cache',
+                expiration: {
+                  maxEntries: 10,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+          ],
+        },
+        devOptions: {
+          enabled: true,
+          type: 'module',
+        },
+      }),
+      {
+        name: 'app-version-manifest',
+        configureServer(server) {
+          server.middlewares.use('/version.json', (_req, res) => {
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.setHeader('Cache-Control', 'no-store');
+            res.setHeader('Access-Control-Allow-Origin', '*');
+            res.end(
+              JSON.stringify({
+                version: readAppVersion(),
+                buildId: 'dev',
+                ...(otaBundleUrl ? {bundleUrl: otaBundleUrl} : {}),
+              })
+            );
+          });
+        },
+        writeBundle() {
+          const distDir = path.resolve(rootDir, 'dist');
+          if (fs.existsSync(distDir)) {
+            fs.writeFileSync(
+              path.join(distDir, 'version.json'),
+              JSON.stringify({
+                version: appVersion,
+                buildId,
+                ...(otaBundleUrl ? {bundleUrl: otaBundleUrl} : {}),
+              }),
+              'utf-8'
+            );
+          }
+        },
+      },
+      // Copies src/assets into dist/ so root-relative URLs like
+      // "/src/assets/images/..." (e.g. generate_image output) still resolve
+      // in production builds. Do not remove.
+      {
+        name: 'copy-unbundled-src-assets',
+        apply: 'build',
+        closeBundle(error?: Error): void {
+          if (error) {
+            return;
+          }
+          const distDir = path.resolve(rootDir, 'dist');
+          const srcAssets = path.resolve(rootDir, 'src/assets');
+          const distAssets = path.resolve(distDir, 'src/assets');
+          if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
+            fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+          }
+        },
+      },
+    ],
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id: string) {
+            if (id.includes('/node_modules/three/') || id.includes('\\node_modules\\three\\')) {
+              return 'three-vendor';
+            }
+            if (id.includes('/node_modules/firebase/') || id.includes('\\node_modules\\firebase\\')) {
+              return 'firebase-vendor';
+            }
+            if (
+              id.includes('/node_modules/react/') ||
+              id.includes('/node_modules/react-dom/') ||
+              id.includes('/node_modules/lucide-react/') ||
+              id.includes('\\node_modules\\react\\') ||
+              id.includes('\\node_modules\\react-dom\\') ||
+              id.includes('\\node_modules\\lucide-react\\')
+            ) {
+              return 'react-vendor';
+            }
+            return undefined;
+          },
+        },
+      },
+    },
+    resolve: {
+      alias: {
+        '@': path.resolve(rootDir, '.'),
+      },
+    },
+    server: {
+      // HMR is disabled in AI Studio via DISABLE_HMR env var.
+      // Do not modify—file watching is disabled to prevent flickering during agent edits.
+      hmr: process.env.DISABLE_HMR !== 'true',
+      // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
+      watch: process.env.DISABLE_HMR === 'true' ? null : {},
+    },
+  };
+});

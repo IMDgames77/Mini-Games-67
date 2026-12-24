@@ -1,0 +1,404 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidStats(st) {
+      return st is map &&
+        st.keys().hasAll(['goal', 'kill', 'win', 'play', 'rcoin']) &&
+        st.keys().hasOnly(['goal', 'kill', 'win', 'play', 'rcoin']) &&
+        st.goal is int && st.goal >= 0 && st.goal <= 1000000 &&
+        st.kill is int && st.kill >= 0 && st.kill <= 1000000 &&
+        st.win is int && st.win >= 0 && st.win <= 1000000 &&
+        st.play is int && st.play >= 0 && st.play <= 1000000 &&
+        st.rcoin is int && st.rcoin >= 0 && st.rcoin <= 1000000;
+    }
+
+    function isValidChallenges(ch) {
+      return ch is map &&
+        ch.keys().hasAll(['d', 'l']) &&
+        ch.keys().hasOnly(['d', 'l', 'r']) &&
+        (!('r' in ch) || (ch.r is int && ch.r >= 0 && ch.r <= 3)) &&
+        ch.d is string && ch.d.size() >= 1 && ch.d.size() <= 12 &&
+        ch.l is list && ch.l.size() <= 3 &&
+        (ch.l.size() == 0 || (ch.l.size() > 0 && ch.l[0] is map));
+    }
+
+    function isValidStreak(lg) {
+      return lg is map &&
+        lg.keys().hasAll(['d', 's']) &&
+        lg.keys().hasOnly(['d', 's']) &&
+        lg.d is string && lg.d.size() <= 12 &&
+        lg.s is int && lg.s >= 0 && lg.s <= 9999;
+    }
+
+    function isValidControllerCfg(cfg) {
+      return cfg is map &&
+        cfg.keys().hasAll(['deadzone', 'aimCurve', 'invertY', 'vibration', 'aimAssist', 'dpadEmotes']) &&
+        cfg.keys().hasOnly(['deadzone', 'aimCurve', 'invertY', 'vibration', 'aimAssist', 'dpadEmotes']) &&
+        (cfg.deadzone is int || cfg.deadzone is float) && cfg.deadzone >= 0.05 && cfg.deadzone <= 0.3 &&
+        cfg.aimCurve in ['linear', 'smooth', 'snappy'] &&
+        cfg.invertY is bool &&
+        cfg.vibration is bool &&
+        cfg.aimAssist is bool &&
+        cfg.dpadEmotes is bool;
+    }
+
+    function isValidPlayerProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'coins', 'gems', 'xp',
+          'sk', 'hat', 'tr', 'kt', 'wp', 'own',
+          'snd', 'gq', 'sens', 'df', 'st', 'ac', 'ch', 'lg',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'displayName', 'coins', 'gems', 'xp',
+          'sk', 'hat', 'tr', 'kt', 'wp', 'own',
+          'snd', 'gq', 'sens', 'df', 'st', 'ac', 'ch', 'lg',
+          'soccerStreak', 'soccerArena', 'controllerCfg',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.uid is string && isValidId(data.uid) && data.uid == request.auth.uid &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+        data.coins is int && data.coins >= 0 && data.coins <= 10000000 &&
+        data.gems is int && data.gems >= 0 && data.gems <= 1000000 &&
+        data.xp is int && data.xp >= 0 && data.xp <= 10000000 &&
+        data.sk is int && data.sk >= 0 && data.sk <= 30 &&
+        data.hat is int && data.hat >= 0 && data.hat <= 20 &&
+        data.tr is int && data.tr >= 0 && data.tr <= 20 &&
+        data.kt is int && data.kt >= 0 && data.kt <= 20 &&
+        data.wp is int && data.wp >= 0 && data.wp <= 20 &&
+        data.own is list && data.own.size() >= 1 && data.own.size() <= 120 && data.own[0] is string &&
+        data.snd is int && (data.snd == 0 || data.snd == 1) &&
+        data.gq is int && (data.gq == 0 || data.gq == 1) &&
+        (data.sens is int || data.sens is float) && data.sens >= 0.4 && data.sens <= 2.0 &&
+        data.df is int && data.df >= 0 && data.df <= 2 &&
+        isValidStats(data.st) &&
+        data.ac is map && data.ac.size() <= 24 &&
+        isValidChallenges(data.ch) &&
+        isValidStreak(data.lg) &&
+        (!('soccerStreak' in data) || (data.soccerStreak is int && data.soccerStreak >= 0 && data.soccerStreak <= 999)) &&
+        (!('soccerArena' in data) || data.soccerArena in ['classic', 'night', 'ice', 'auto']) &&
+        (!('controllerCfg' in data) || isValidControllerCfg(data.controllerCfg));
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'sk', 'hat', 'xp', 'wins', 'goals', 'kills', 'isPublic', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'displayName', 'sk', 'hat', 'xp', 'wins', 'goals', 'kills', 'isPublic', 'updatedAt'
+        ]) &&
+        data.uid is string && isValidId(data.uid) && data.uid == request.auth.uid &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+        data.sk is int && data.sk >= 0 && data.sk <= 30 &&
+        data.hat is int && data.hat >= 0 && data.hat <= 20 &&
+        data.xp is int && data.xp >= 0 && data.xp <= 10000000 &&
+        data.wins is int && data.wins >= 0 && data.wins <= 1000000 &&
+        data.goals is int && data.goals >= 0 && data.goals <= 1000000 &&
+        data.kills is int && data.kills >= 0 && data.kills <= 1000000 &&
+        data.isPublic is bool;
+    }
+
+    function isValidIceList(listVal) {
+      return listVal is list &&
+        listVal.size() <= 24 &&
+        (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= 512));
+    }
+
+    function isValidSoccerRoom(data, roomId) {
+      return data.keys().hasAll([
+          'roomId', 'code', 'mode', 'arena', 'status',
+          'hostUid', 'guestUid', 'hostName', 'guestName',
+          'hostSk', 'hostHat', 'guestSk', 'guestHat',
+          'state', 'guestInput', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'roomId', 'code', 'mode', 'arena', 'status',
+          'hostUid', 'guestUid', 'hostName', 'guestName',
+          'hostSk', 'hostHat', 'guestSk', 'guestHat',
+          'state', 'guestInput',
+          'rtcOffer', 'rtcAnswer', 'rtcHostIce', 'rtcGuestIce',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.roomId == roomId &&
+        data.code is string && data.code.size() >= 4 && data.code.size() <= 8 &&
+        data.mode in ['quick', 'private'] &&
+        data.arena in ['classic', 'night', 'ice'] &&
+        data.status in ['waiting', 'playing', 'finished'] &&
+        data.hostUid is string && isValidId(data.hostUid) &&
+        (data.guestUid == null || (data.guestUid is string && isValidId(data.guestUid))) &&
+        data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 40 &&
+        data.guestName is string && data.guestName.size() <= 40 &&
+        data.hostSk is int && data.hostSk >= 0 && data.hostSk <= 30 &&
+        data.hostHat is int && data.hostHat >= 0 && data.hostHat <= 20 &&
+        data.guestSk is int && data.guestSk >= 0 && data.guestSk <= 30 &&
+        data.guestHat is int && data.guestHat >= 0 && data.guestHat <= 20 &&
+        data.state is map && data.state.keys().size() <= 28 &&
+        data.guestInput is map && data.guestInput.keys().size() <= 14 &&
+        (!('rtcOffer' in data) || data.rtcOffer == null || (data.rtcOffer is string && data.rtcOffer.size() <= 4096)) &&
+        (!('rtcAnswer' in data) || data.rtcAnswer == null || (data.rtcAnswer is string && data.rtcAnswer.size() <= 4096)) &&
+        (!('rtcHostIce' in data) || isValidIceList(data.rtcHostIce)) &&
+        (!('rtcGuestIce' in data) || isValidIceList(data.rtcGuestIce));
+    }
+
+    match /players/{playerId} {
+      allow get: if isSignedIn() && isValidId(playerId) && playerId == request.auth.uid;
+      allow list: if false;
+      allow create: if isVerified() &&
+        isValidId(playerId) &&
+        playerId == request.auth.uid &&
+        isValidPlayerProfile(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(playerId) &&
+        playerId == request.auth.uid &&
+        isValidPlayerProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'coins', 'gems', 'xp',
+          'sk', 'hat', 'tr', 'kt', 'wp', 'own',
+          'snd', 'gq', 'sens', 'df', 'st', 'ac', 'ch', 'lg',
+          'soccerStreak', 'soccerArena', 'controllerCfg',
+          'updatedAt'
+        ]);
+      allow delete: if isVerified() && isValidId(playerId) && playerId == request.auth.uid;
+    }
+
+    match /leaderboard/{playerId} {
+      allow get: if isSignedIn() && isValidId(playerId);
+      allow list: if isSignedIn() && resource.data.isPublic == true;
+      allow create: if isVerified() &&
+        isValidId(playerId) &&
+        playerId == request.auth.uid &&
+        isValidLeaderboardEntry(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(playerId) &&
+        playerId == request.auth.uid &&
+        isValidLeaderboardEntry(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'sk', 'hat', 'xp', 'wins', 'goals', 'kills', 'isPublic', 'updatedAt'
+        ]);
+      allow delete: if isVerified() && isValidId(playerId) && playerId == request.auth.uid;
+    }
+
+    match /soccerRooms/{roomId} {
+      allow get: if isSignedIn() && isValidId(roomId);
+      allow list: if isSignedIn() && resource.data.status == 'waiting';
+      allow create: if isVerified() &&
+        isValidId(roomId) &&
+        isValidSoccerRoom(incoming(), roomId) &&
+        incoming().status == 'waiting' &&
+        incoming().hostUid == request.auth.uid &&
+        incoming().guestUid == null &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(roomId) &&
+        isValidSoccerRoom(incoming(), roomId) &&
+        existing().status != 'finished' &&
+        incoming().updatedAt == request.time &&
+        incoming().roomId == existing().roomId &&
+        incoming().hostUid == existing().hostUid &&
+        incoming().createdAt == existing().createdAt && (
+          // Guest joining a waiting room
+          (existing().status == 'waiting' &&
+            existing().guestUid == null &&
+            incoming().guestUid == request.auth.uid &&
+            incoming().guestUid != existing().hostUid &&
+            incoming().status == 'playing' &&
+            incoming().guestName.size() >= 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'guestUid', 'guestName', 'guestSk', 'guestHat', 'status', 'updatedAt'
+            ])) ||
+          // Host updating authoritative state, status, or WebRTC signaling
+          (request.auth.uid == existing().hostUid &&
+            incoming().guestUid == existing().guestUid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'state', 'status', 'rtcOffer', 'rtcHostIce', 'updatedAt'
+            ])) ||
+          // Guest updating compact input, WebRTC signaling, or finishing on forfeit
+          (existing().guestUid != null &&
+            request.auth.uid == existing().guestUid &&
+            incoming().guestUid == existing().guestUid &&
+            incoming().status in ['playing', 'finished'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'guestInput', 'status', 'rtcAnswer', 'rtcGuestIce', 'updatedAt'
+            ]))
+        );
+      allow delete: if isVerified() &&
+        isValidId(roomId) &&
+        (request.auth.uid == existing().hostUid || request.auth.uid == existing().guestUid);
+    }
+
+    function isValidSquadMemberList(listVal) {
+      return listVal is list &&
+        listVal.size() >= 1 &&
+        listVal.size() <= 4 &&
+        listVal[0] is map &&
+        listVal[0].keys().hasAll(['uid', 'displayName', 'sk', 'hat', 'ready', 'isBot', 'isHost', 'slotIndex']) &&
+        listVal[0].keys().hasOnly(['uid', 'displayName', 'sk', 'hat', 'ready', 'isBot', 'isHost', 'slotIndex']) &&
+        listVal[0].uid is string && listVal[0].uid.size() >= 1 && listVal[0].uid.size() <= 128 &&
+        listVal[0].displayName is string && listVal[0].displayName.size() >= 1 && listVal[0].displayName.size() <= 40 &&
+        listVal[0].sk is int && listVal[0].sk >= 0 && listVal[0].sk <= 30 &&
+        listVal[0].hat is int && listVal[0].hat >= 0 && listVal[0].hat <= 20 &&
+        listVal[0].ready is bool &&
+        listVal[0].isBot is bool &&
+        listVal[0].isHost is bool &&
+        listVal[0].slotIndex is int && listVal[0].slotIndex >= 0 && listVal[0].slotIndex <= 3;
+    }
+
+    function isValidSquadEmote(em) {
+      return em == null || (
+        em is map &&
+        em.keys().hasAll(['uid', 'emoteIdx', 'startedAtMs']) &&
+        em.keys().hasOnly(['uid', 'emoteIdx', 'startedAtMs', 'instanceId']) &&
+        em.uid is string && isValidId(em.uid) &&
+        em.emoteIdx is int && em.emoteIdx >= 0 && em.emoteIdx <= 30 &&
+        (em.startedAtMs is int || em.startedAtMs is float) && em.startedAtMs >= 0 &&
+        (!('instanceId' in em) || (em.instanceId is string && em.instanceId.size() <= 64))
+      );
+    }
+
+    function isValidPendingLaunch(pl) {
+      return pl == null || (
+        pl is map &&
+        pl.keys().hasAll(['launchId', 'mode', 'arena', 'matchType', 'launchedAtMs']) &&
+        pl.keys().hasOnly(['launchId', 'mode', 'arena', 'matchType', 'roomId', 'launchedAtMs']) &&
+        pl.launchId is string && pl.launchId.size() >= 1 && pl.launchId.size() <= 64 &&
+        pl.mode in ['HEADBALL', 'LONEWOLF', 'RACING'] &&
+        pl.arena in ['classic', 'night', 'ice', 'auto'] &&
+        pl.matchType in ['solo', 'online'] &&
+        (!('roomId' in pl) || (pl.roomId is string && pl.roomId.size() <= 64)) &&
+        (pl.launchedAtMs is int || pl.launchedAtMs is float) && pl.launchedAtMs >= 0
+      );
+    }
+
+    function isValidSquad(data, squadId) {
+      return data.keys().hasAll([
+          'squadId', 'hostUid', 'memberUids', 'members', 'activeEmote', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'squadId', 'hostUid', 'memberUids', 'members', 'activeEmote', 'pendingLaunch', 'createdAt', 'updatedAt'
+        ]) &&
+        data.squadId == squadId &&
+        data.hostUid is string && isValidId(data.hostUid) &&
+        data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 4 &&
+        data.memberUids[0] is string && isValidId(data.memberUids[0]) &&
+        isValidSquadMemberList(data.members) &&
+        isValidSquadEmote(data.activeEmote) &&
+        (!('pendingLaunch' in data) || isValidPendingLaunch(data.pendingLaunch));
+    }
+
+    function isValidSquadInvite(data, inviteId) {
+      return data.keys().hasAll([
+          'inviteId', 'fromUid', 'fromName', 'toUid', 'squadId', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'inviteId', 'fromUid', 'fromName', 'toUid', 'squadId', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.inviteId == inviteId &&
+        data.fromUid is string && isValidId(data.fromUid) &&
+        data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 40 &&
+        data.toUid is string && isValidId(data.toUid) &&
+        data.squadId is string && isValidId(data.squadId) &&
+        data.status in ['pending', 'accepted', 'declined'];
+    }
+
+    match /squads/{squadId} {
+      allow get: if isSignedIn() && isValidId(squadId);
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+      allow create: if isVerified() &&
+        isValidId(squadId) &&
+        isValidSquad(incoming(), squadId) &&
+        incoming().hostUid == request.auth.uid &&
+        request.auth.uid in incoming().memberUids &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(squadId) &&
+        isValidSquad(incoming(), squadId) &&
+        incoming().squadId == existing().squadId &&
+        incoming().hostUid == existing().hostUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Host managing members, ready flags, emotes, or instant match launch
+          (request.auth.uid == existing().hostUid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'memberUids', 'members', 'activeEmote', 'pendingLaunch', 'updatedAt'
+            ])) ||
+          // Existing member updating own ready status or broadcasting emote
+          (request.auth.uid in existing().memberUids &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'memberUids', 'members', 'activeEmote', 'updatedAt'
+            ])) ||
+          // Invited player joining squad (must add own uid)
+          (request.auth.uid in incoming().memberUids &&
+            !(request.auth.uid in existing().memberUids) &&
+            existing().memberUids.size() < 4 &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'memberUids', 'members', 'updatedAt'
+            ]))
+        );
+      allow delete: if isVerified() && isValidId(squadId) && request.auth.uid == existing().hostUid;
+    }
+
+    match /squadInvites/{inviteId} {
+      allow get: if isSignedIn() && isValidId(inviteId) &&
+        (request.auth.uid == existing().fromUid || request.auth.uid == existing().toUid);
+      allow list: if isSignedIn() && resource.data.toUid == request.auth.uid;
+      allow create: if isVerified() &&
+        isValidId(inviteId) &&
+        isValidSquadInvite(incoming(), inviteId) &&
+        incoming().fromUid == request.auth.uid &&
+        incoming().toUid != request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(inviteId) &&
+        isValidSquadInvite(incoming(), inviteId) &&
+        incoming().inviteId == existing().inviteId &&
+        incoming().fromUid == existing().fromUid &&
+        incoming().toUid == existing().toUid &&
+        incoming().squadId == existing().squadId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        request.auth.uid == existing().toUid &&
+        existing().status == 'pending' &&
+        incoming().status in ['accepted', 'declined'] &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(inviteId) &&
+        (request.auth.uid == existing().fromUid || request.auth.uid == existing().toUid);
+    }
+  }
+}

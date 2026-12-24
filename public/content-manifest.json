@@ -1,0 +1,127 @@
+{
+  "manifestVersion": 1,
+  "packId": "hero-arena-core",
+  "packVersion": "2.4.0",
+  "engineCompat": "2.4.0",
+  "updatedAt": "2026-12-24",
+  "skins": [
+    {
+      "id": "skin_yamal_star",
+      "name": "موهبة الملعب",
+      "rarity": "legend",
+      "builtInIndex": 26,
+      "animClips": ["idle", "run", "jump", "celebrate"],
+      "scale": 1,
+      "offset": [0, 0, 0]
+    },
+    {
+      "id": "skin_blue_rockstar",
+      "name": "روكستار الأزرق",
+      "rarity": "legend",
+      "builtInIndex": 27,
+      "animClips": ["idle", "run", "jump", "aim", "celebrate"],
+      "scale": 1,
+      "offset": [0, 0, 0]
+    },
+    {
+      "id": "skin_rockstar",
+      "name": "فتى الروكستار",
+      "rarity": "legend",
+      "builtInIndex": 25,
+      "animClips": ["idle", "run", "celebrate"],
+      "scale": 1,
+      "offset": [0, 0, 0]
+    },
+    {
+      "id": "skin_star_girl",
+      "name": "نجمة الساحة",
+      "rarity": "legend",
+      "builtInIndex": 24,
+      "animClips": ["idle", "run", "celebrate"],
+      "scale": 1,
+      "offset": [0, 0, 0]
+    }
+  ],
+  "emotes": [
+    {
+      "id": "emote_captain",
+      "name": "رقصة الكابتن",
+      "audioUrl": "/assets/emotes/emote_captain.mp3",
+      "rarity": "legend",
+      "durationSec": 13.79,
+      "builtInIndex": 15
+    },
+    {
+      "id": "emote_groove",
+      "name": "رقصة الإيقاع",
+      "audioUrl": "/assets/emotes/emote_groove.mp3",
+      "rarity": "mythic",
+      "durationSec": 33.43,
+      "builtInIndex": 16
+    },
+    {
+      "id": "emote_boogie",
+      "name": "بوجي داون",
+      "audioUrl": "/assets/emotes/emote_boogie.mp3",
+      "rarity": "legend",
+      "durationSec": 11.22,
+      "builtInIndex": 17
+    }
+  ],
+  "avatars": [
+    {
+      "id": "avatar_yamal",
+      "name": "صورة موهبة الملعب",
+      "rarity": "legend",
+      "builtInSkinIndex": 26
+    },
+    {
+      "id": "avatar_blue_rockstar",
+      "name": "صورة روكستار الأزرق",
+      "rarity": "legend",
+      "builtInSkinIndex": 27
+    }
+  ],
+  "accessories": [
+    {
+      "id": "acc_jetpack_dev",
+      "name": "نفاثة الاختبار",
+      "socket": "back",
+      "rarity": "epic",
+      "scale": 1,
+      "offset": [0, 0, 0]
+    },
+    {
+      "id": "acc_halo_crown",
+      "name": "هالة التاج",
+      "socket": "head",
+      "rarity": "legend",
+      "scale": 1,
+      "offset": [0, 0, 0]
+    },
+    {
+      "id": "acc_plasma_hand",
+      "name": "بلاستر الاختبار",
+      "socket": "hand",
+      "rarity": "mythic",
+      "scale": 1,
+      "offset": [0, 0, 0]
+    }
+  ],
+  "showcases": [
+    {
+      "id": "showcase_studio",
+      "name": "منصة الاستوديو الرئيسية",
+      "targetSkinId": "skin_yamal_star",
+      "lighting": "studio",
+      "rarity": "legend"
+    },
+    {
+      "id": "showcase_night",
+      "name": "عرض الروكستار الليلي",
+      "targetSkinId": "skin_blue_rockstar",
+      "lighting": "night",
+      "rarity": "mythic"
+    }
+  ]
+}
