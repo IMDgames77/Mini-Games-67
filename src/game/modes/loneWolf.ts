@@ -24,12 +24,20 @@ import {
   computeKillstreakBonus,
   findNextNavTarget,
   resolveJumpPadHit,
+  sampleWalkableGroundY,
   SHOOTER_ARENA_HALF,
   SHOOTER_JUMP_PADS,
   SHOOTER_WAYPOINTS,
   SpatialColliderGrid,
   type ArenaColliderBox,
+  type ArenaSlopeSurface,
 } from '../shooterArena';
+import {
+  buildKasbahSkyAndLighting,
+  buildProceduralKasbahProps,
+  tryLoadKasbahGlb,
+  type KasbahMapLoadResult,
+} from '../shooterMapLoader';
 import { createDesertSandBumpTexture, makeCanvasTexture } from '../textures';
 import {
   applySafeZoneDamage,
@@ -89,6 +97,8 @@ interface ClashBot {
   recoil: number;
   hurtAge: number;
   kills: number;
+  deaths?: number;
+  dmg?: number;
   dustCd: number;
   stuckT: number;
   hopCd: number;
@@ -386,24 +396,14 @@ export function buildLoneWolfMode(ctx: ModeBuilderContext): ModeController {
   scene.add(camera);
 
   const COL: ArenaColliderBox[] = [];
+  const SLOPES: ArenaSlopeSurface[] = [];
   const COVER_POINTS: Array<[number, number]> = [];
 
-  // Twilight Stars overhead
-  {
-    const starPos = new Float32Array(210);
-    for (let i = 0; i < 70; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const e = 0.28 + Math.random() * 0.95;
-      starPos[i * 3] = Math.cos(a) * Math.cos(e) * 260;
-      starPos[i * 3 + 1] = Math.sin(e) * 260;
-      starPos[i * 3 + 2] = Math.sin(a) * Math.cos(e) * 260;
-    }
-    const sg = new THREE.BufferGeometry();
-    sg.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
-    const st = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xfff8e7, size: 2.2, fog: false }));
-    st.frustumCulled = false;
-    scene.add(st);
-  }
+  // Sunlit Moroccan desert sky dome + warm atmospheric haze (replaces night stars)
+  const kasbahSky = buildKasbahSkyAndLighting(scene);
+  const kasbahAbort = new AbortController();
+  let kasbahGlbLoaded: KasbahMapLoadResult | null = null;
+  let kasbahMapSource: 'glb' | 'procedural' = 'procedural';
 
   // Shared Materials for Static Desert Compound Batching
   const sandMat = new THREE.MeshStandardMaterial({
@@ -696,16 +696,43 @@ export function buildLoneWolfMode(ctx: ModeBuilderContext): ModeController {
     scene.add(l);
   });
 
-  // Spatial Grid for O(1) wall slide + bullet raycast
-  const grid = new SpatialColliderGrid(COL, 4.5);
+  // Moroccan Kasbah procedural towers, arched team gateways, palm courtyard & walkable flank ramps
+  const kasbahProps = buildProceduralKasbahProps(scene, SHOOTER_ARENA_HALF);
+  kasbahProps.colliders.forEach((c) => COL.push(c));
+  kasbahProps.slopes.forEach((s) => SLOPES.push(s));
 
-  const getFloorY = (x: number, z: number): number => {
+  // Spatial Grid for O(1) wall slide + bullet raycast (rebuilt seamlessly if GLB map arrives)
+  let grid = new SpatialColliderGrid(COL, 4.5);
+
+  tryLoadKasbahGlb(
+    scene,
+    (res) => {
+      if (kasbahAbort.signal.aborted) {
+        res.dispose();
+        return;
+      }
+      kasbahGlbLoaded = res;
+      kasbahMapSource = 'glb';
+      // Hide procedural props if GLB map supplies its own geometry
+      kasbahProps.group.visible = false;
+      if (res.colliders.length > 0) {
+        res.colliders.forEach((c) => COL.push(c));
+        res.slopes.forEach((s) => SLOPES.push(s));
+        grid = new SpatialColliderGrid(COL, 4.5);
+      }
+    },
+    kasbahAbort.signal
+  );
+
+  const getFloorY = (x: number, z: number, curY = 4): number => {
+    let base = 0;
     if (z >= -35.8 && z <= -31.2) {
-      if (Math.abs(x) <= 9.0) return 2.3;
-      if (x < -9.0 && x >= -14.5) return clamp((14.5 + x) / 5.5, 0, 1) * 2.3;
-      if (x > 9.0 && x <= 14.5) return clamp((14.5 - x) / 5.5, 0, 1) * 2.3;
+      if (Math.abs(x) <= 9.0) base = 2.3;
+      else if (x < -9.0 && x >= -14.5) base = clamp((14.5 + x) / 5.5, 0, 1) * 2.3;
+      else if (x > 9.0 && x <= 14.5) base = clamp((14.5 - x) / 5.5, 0, 1) * 2.3;
     }
-    return 0;
+    const sampled = sampleWalkableGroundY(x, z, curY, COL, SLOPES, 0.62);
+    return Math.max(base, sampled);
   };
 
   const inC = (x: number, z: number, r: number) =>
@@ -755,11 +782,56 @@ export function buildLoneWolfMode(ctx: ModeBuilderContext): ModeController {
   let equipT = 0;
   let kills = 0;
   let deaths = 0;
+  let playerDmg = 0;
   let streak = 0;
   let overdriveLeft = 0;
   let stepT = 0;
   let bob = 0;
   let hitT = 0;
+  let hitHeadT = 0;
+  let coyoteT = 0;
+  let jumpBufT = 0;
+  let glooWallsLeft = 2;
+  let isCrouching = false;
+  let isSprinting = false;
+  let prevCrouchHeld = false;
+  let slideTimer = 0;
+  let slideCd = 0;
+  let slideDirX = 0;
+  let slideDirZ = 0;
+  let crouchBlend = 0;
+  let sprintBlend = 0;
+  let vmIdlePhase = 0;
+  const prevCamNear = camera.near;
+  const glooWalls: Array<{ group: THREE.Group; cols: ArenaColliderBox[] }> = [];
+  const glooMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x0284c7,
+    emissiveIntensity: 0.45,
+    roughness: 0.22,
+    metalness: 0.18,
+    transparent: true,
+    opacity: 0.72,
+    side: THREE.DoubleSide,
+  });
+  const glooRimMat = new THREE.MeshBasicMaterial({
+    color: 0xbae6fd,
+    transparent: true,
+    opacity: 0.9,
+  });
+  const clearGlooWalls = () => {
+    if (glooWalls.length === 0) return;
+    const deadCols = new Set<ArenaColliderBox>();
+    glooWalls.forEach((gw) => {
+      scene.remove(gw.group);
+      gw.cols.forEach((c) => deadCols.add(c));
+    });
+    glooWalls.length = 0;
+    for (let i = COL.length - 1; i >= 0; i--) {
+      if (deadCols.has(COL[i])) COL.splice(i, 1);
+    }
+    grid = new SpatialColliderGrid(COL, 4.5);
+  };
   let damageFlash = 0;
   let popSeq = 1;
   let hudTimer = 0;
@@ -1341,6 +1413,15 @@ export function buildLoneWolfMode(ctx: ModeBuilderContext): ModeController {
     shopOpen = false;
     adsToggle = false;
     ads = 0;
+    glooWallsLeft = 2;
+    isCrouching = false;
+    isSprinting = false;
+    prevCrouchHeld = false;
+    slideTimer = 0;
+    slideCd = 0;
+    crouchBlend = 0;
+    sprintBlend = 0;
+    clearGlooWalls();
     spectateIdx = 0;
     spectateEmote = null;
     spectateEmoteT = 0;
@@ -1461,10 +1542,10 @@ export function buildLoneWolfMode(ctx: ModeBuilderContext): ModeController {
     roundEndTimer = 2.4;
     if (winner === 'blue') {
       sfx.win();
-      callbacks.onBannerMsg(reasonMsg ?? '🏆 فاز الفريق الأزرق بالجولة!');
+      callbacks.onBannerMsg(reasonMsg ?? 'فاز الفريق الأزرق بالجولة!');
     } else {
       sfx.clang();
-      callbacks.onBannerMsg(reasonMsg ?? '💥 فاز الفريق الأحمر بالجولة!');
+      callbacks.onBannerMsg(reasonMsg ?? 'فاز الفريق الأحمر بالجولة!');
     }
   };
 
@@ -1473,9 +1554,9 @@ export function buildLoneWolfMode(ctx: ModeBuilderContext): ModeController {
     const blueReady = countStanding('blue');
     const redReady = countStanding('red');
     if (redReady === 0) {
-      triggerRoundEnd('blue', '🏆 إقصاء كامل للفريق الأحمر!');
+      triggerRoundEnd('blue', 'إقصاء كامل للفريق الأحمر!');
     } else if (blueReady === 0) {
-      triggerRoundEnd('red', '💥 سقوط جميع أفراد الفريق الأزرق!');
+      triggerRoundEnd('red', 'سقوط جميع أفراد الفريق الأزرق!');
     }
   };
 
@@ -1487,6 +1568,7 @@ export function buildLoneWolfMode(ctx: ModeBuilderContext): ModeController {
     b.telegraph = 0;
     b.burstLeft = 0;
     b.burstCd = 0;
+    b.deaths = (b.deaths ?? 0) + 1;
     if (killerBot) killerBot.kills++;
     if (byPlayer && b.team === 'red') {
       kills++;
@@ -1498,13 +1580,13 @@ export function buildLoneWolfMode(ctx: ModeBuilderContext): ModeController {
       const tier = computeKillstreakBonus(streak);
       if (streak === 3) {
         sfx.streak();
-        callbacks.onBannerMsg(`📡 رادار كشف الأعداء +$${CS_KILL_REWARD}!`);
+        callbacks.onBannerMsg(`رادار كشف الأعداء +$${CS_KILL_REWARD}!`);
       } else if (tier.overdrive) {
         overdriveLeft = Math.max(overdriveLeft, 8);
         sfx.streak();
-        callbacks.onBannerMsg(`🔥 سلسلة ×${streak} — +$${CS_KILL_REWARD}!`);
+        callbacks.onBannerMsg(`سلسلة ×${streak} — +$${CS_KILL_REWARD}!`);
       } else {
-        callbacks.onBannerMsg(`💀 إقصاء ${b.nm} (+$${CS_KILL_REWARD})`);
+        callbacks.onBannerMsg(`إقصاء ${b.nm} (+$${CS_KILL_REWARD})`);
       }
       sfx.pickup();
     }
@@ -1529,6 +1611,10 @@ export function buildLoneWolfMode(ctx: ModeBuilderContext): ModeController {
       remaining -= ab;
     }
     b.hurtAge = 0;
+    if (killerBot) killerBot.dmg = (killerBot.dmg ?? 0) + remaining;
+    if (byPlayer && b.team === 'red') {
+      playerDmg += remaining;
+    }
 
     if (byPlayer) {
       projectPop(hitPos, (hs ? 'رأس -' : '-') + remaining, hs ? '#ffd740' : '#ffffff');
@@ -1536,6 +1622,7 @@ export function buildLoneWolfMode(ctx: ModeBuilderContext): ModeController {
       sfx.hit();
       triggerHaptic(0, hs ? 0.45 : 0.25, 0.25, 45);
       hitT = 0.16;
+      if (hs) hitHeadT = 0.22;
     }
 
     if (b.knocked) {
@@ -1612,10 +1699,10 @@ export function buildLoneWolfMode(ctx: ModeBuilderContext): ModeController {
         pl.knocked = false;
         deaths++;
         if (killerBot) killerBot.kills++;
-        callbacks.onBannerMsg('💥 سقوط جميع أفراد فريقك!');
+        callbacks.onBannerMsg('سقوط جميع أفراد فريقك!');
         checkTeamWipe();
       } else {
-        callbacks.onBannerMsg('🆘 سقطت! يقترب فريقك لإنعاشك');
+        callbacks.onBannerMsg('سقطت! يقترب فريقك لإنعاشك');
       }
     }
   };
@@ -1776,7 +1863,7 @@ export function buildLoneWolfMode(ctx: ModeBuilderContext): ModeController {
       }
       sfx.pickup();
       callbacks.onBannerMsg(
-        itemId === 'armor' ? '🛡️ تم شراء الدرع!' : itemId === 'medkit' ? '💊 تم الشفاء!' : `🔫 تم شراء ${FPS_WEAPONS[w].n}!`
+        itemId === 'armor' ? 'تم شراء الدرع!' : itemId === 'medkit' ? 'تم الشفاء!' : `تم شراء ${FPS_WEAPONS[w].n}!`
       );
     } else if (res.reason === 'not_buy_phase') {
       callbacks.onBannerMsg('انتهى وقت الشراء!');
@@ -1912,6 +1999,33 @@ export function buildLoneWolfMode(ctx: ModeBuilderContext): ModeController {
       spectateLikes,
       spectateEmote: spectateEmoteT > 0 ? spectateEmote : null,
       activeEmoteIdx,
+      hitHeadshot: hitHeadT > 0,
+      playerDmg,
+      mapSource: kasbahMapSource,
+      glooWallsLeft,
+      isCrouching,
+      isSliding: slideTimer > 0,
+      isSprinting,
+      teamScoreboard: [
+        {
+          name: callbacks.getSave().displayName || 'أنت',
+          team: 'blue',
+          kills,
+          deaths,
+          dmg: playerDmg,
+          isPlayer: true,
+          alive: pl.alive,
+        },
+        ...bots.map((b) => ({
+          name: b.nm,
+          team: b.team,
+          kills: b.kills,
+          deaths: b.deaths ?? 0,
+          dmg: b.dmg ?? 0,
+          isPlayer: false,
+          alive: b.alive,
+        })),
+      ],
     });
   };
 
@@ -2070,7 +2184,7 @@ export function buildLoneWolfMode(ctx: ModeBuilderContext): ModeController {
           blueBarrier.group.visible = false;
           redBarrier.group.visible = false;
           sfx.whistle();
-          callbacks.onBannerMsg(`⚔️ الجولة ${clash.round} — اشتباك!`);
+          callbacks.onBannerMsg(`الجولة ${clash.round} — اشتباك!`);
         }
       } else if (clash.phase === 'COMBAT') {
         combatTimeLeft -= simDt;
@@ -2088,7 +2202,7 @@ export function buildLoneWolfMode(ctx: ModeBuilderContext): ModeController {
           const redAlive = countAlive('red');
           triggerRoundEnd(
             blueAlive >= redAlive ? 'blue' : 'red',
-            blueAlive >= redAlive ? '⏱️ انتهى الوقت — فاز الأزرق!' : '⏱️ انتهى الوقت — فاز الأحمر!'
+            blueAlive >= redAlive ? 'انتهى الوقت — فاز الأزرق!' : 'انتهى الوقت — فاز الأحمر!'
           );
         }
       } else if (clash.phase === 'ROUND_END') {
@@ -2139,7 +2253,7 @@ export function buildLoneWolfMode(ctx: ModeBuilderContext): ModeController {
               deaths++;
               streak = 0;
               sfx.clang();
-              callbacks.onBannerMsg('💀 نفد وقت الإنعاش!');
+              callbacks.onBannerMsg('نفد وقت الإنعاش!');
               checkTeamWipe();
             }
           }
@@ -2188,7 +2302,7 @@ export function buildLoneWolfMode(ctx: ModeBuilderContext): ModeController {
             pl.reviveProgress = 0;
             clash.cash += 100;
             sfx.pickup();
-            callbacks.onBannerMsg(`💚 أنعشت ${revTarget.nm} (+$100)!`);
+            callbacks.onBannerMsg(`أنعشت ${revTarget.nm} (+$100)!`);
           }
         } else {
           pl.revivingBotId = null;
@@ -2216,17 +2330,116 @@ export function buildLoneWolfMode(ctx: ModeBuilderContext): ModeController {
         const fz = Math.cos(pl.yaw);
         const rx = -Math.cos(pl.yaw);
         const rz = Math.sin(pl.yaw);
-        const sp = pl.knocked ? 2.4 : (overdriveLeft > 0 ? 8.8 : 6.9) * (1 - ads * 0.38);
-        pl.x += ((rx * ix + fx * iy) * sp + pl.vx) * simDt;
-        pl.z += ((rz * ix + fz * iy) * sp + pl.vz) * simDt;
-        pl.vx *= Math.exp(-3.5 * simDt);
-        pl.vz *= Math.exp(-3.5 * simDt);
+
+        const deployGlooWall = () => {
+          if (glooWallsLeft <= 0 || pl.knocked || shopOpen || clash.phase !== 'COMBAT') return;
+          glooWallsLeft -= 1;
+          cancelActiveEmote(0.06);
+          const dist = 3.15;
+          const gx = clamp(pl.x + fx * dist, -SHOOTER_ARENA_HALF + 2, SHOOTER_ARENA_HALF - 2);
+          const gz = clamp(pl.z + fz * dist, -SHOOTER_ARENA_HALF + 2, SHOOTER_ARENA_HALF - 2);
+          const gy = getFloorY(gx, gz, pl.y + 0.5);
+
+          const group = new THREE.Group();
+          group.position.set(gx, gy, gz);
+          group.rotation.y = pl.yaw;
+          const cols: ArenaColliderBox[] = [];
+          const panelSpecs = [
+            { lx: -1.12, lz: 0.24, ang: -0.28 },
+            { lx: 0, lz: 0, ang: 0 },
+            { lx: 1.12, lz: 0.24, ang: 0.28 },
+          ];
+          const cosY = Math.cos(pl.yaw);
+          const sinY = Math.sin(pl.yaw);
+          panelSpecs.forEach((ps) => {
+            const panel = new THREE.Mesh(new THREE.BoxGeometry(1.26, 2.25, 0.24), glooMat);
+            panel.position.set(ps.lx, 1.12, ps.lz);
+            panel.rotation.y = ps.ang;
+            const rim = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.1, 0.28), glooRimMat);
+            rim.position.set(ps.lx, 2.24, ps.lz);
+            rim.rotation.y = ps.ang;
+            group.add(panel, rim);
+
+            const wx = gx + ps.lx * cosY + ps.lz * sinY;
+            const wz = gz - ps.lx * sinY + ps.lz * cosY;
+            const totalAng = pl.yaw + ps.ang;
+            const hw = Math.max(0.28, Math.abs(Math.cos(totalAng)) * 0.62 + Math.abs(Math.sin(totalAng)) * 0.18);
+            const hd = Math.max(0.28, Math.abs(Math.sin(totalAng)) * 0.62 + Math.abs(Math.cos(totalAng)) * 0.18);
+            const box: ArenaColliderBox = { x: wx, y: gy + 1.12, z: wz, hw, hh: 1.12, hd };
+            cols.push(box);
+            COL.push(box);
+          });
+          group.scale.set(0.88, 0.18, 0.88);
+          scene.add(group);
+          glooWalls.push({ group, cols });
+          grid = new SpatialColliderGrid(COL, 4.5);
+          particles.spawnShockwave(gx, gy + 0.14, gz, 0x38bdf8, 2.8, 0.26);
+          sfx.pickup();
+          triggerHaptic(0, 0.35, 0.25, 70);
+        };
+
+        if (input.justPressed.deployGlooWall) {
+          deployGlooWall();
+        }
+
+        // Fast Fortnite / Free Fire movement: Sprint, Crouch, Slide
+        slideCd = Math.max(0, slideCd - simDt);
+        const crouchHeld =
+          !pl.knocked &&
+          !shopOpen &&
+          Boolean(input.keys.ControlLeft || input.keys.KeyC || input.held.crouch);
+        const wantSprint =
+          !pl.knocked &&
+          !shopOpen &&
+          ads < 0.28 &&
+          !crouchHeld &&
+          slideTimer <= 0 &&
+          rl <= 0 &&
+          (Boolean(input.keys.ShiftLeft || input.keys.ShiftRight || input.held.sprint) || iy > 0.72) &&
+          iy > 0.18;
+        isSprinting = wantSprint;
+
+        const groundYPre = getFloorY(pl.x, pl.z, pl.y);
+        const onGroundPre = pl.y <= groundYPre + 0.14;
+        if (crouchHeld && !prevCrouchHeld && onGroundPre && (sprintBlend > 0.32 || isSprinting) && slideCd <= 0 && il > 0.25) {
+          slideTimer = 0.52;
+          slideCd = 0.72;
+          const mvX = rx * ix + fx * iy;
+          const mvZ = rz * ix + fz * iy;
+          const mvL = Math.hypot(mvX, mvZ) || 1;
+          slideDirX = mvX / mvL;
+          slideDirZ = mvZ / mvL;
+          pl.vx += slideDirX * 5.0;
+          pl.vz += slideDirZ * 5.0;
+          sfx.step();
+          particles.emit(pl.x, pl.y + 0.16, pl.z, 0xd6b68a, 5, 2.6, 1.4, 0.32, 0.28);
+        }
+        prevCrouchHeld = crouchHeld;
+        if (slideTimer > 0) {
+          slideTimer = Math.max(0, slideTimer - simDt);
+        }
+        isCrouching = crouchHeld || slideTimer > 0;
+        crouchBlend += ((isCrouching ? 1 : 0) - crouchBlend) * Math.min(1, simDt * 13);
+        sprintBlend += ((isSprinting ? 1 : 0) - sprintBlend) * Math.min(1, simDt * 10);
+
+        const baseSp = pl.knocked
+          ? 2.4
+          : (overdriveLeft > 0 ? 8.8 : 6.9) *
+            (1 + sprintBlend * 0.22) *
+            (crouchHeld && slideTimer <= 0 ? 0.62 : 1) *
+            (1 - ads * 0.38);
+        const moveScale = slideTimer > 0 ? 0.42 : 1;
+        pl.x += ((rx * ix + fx * iy) * baseSp * moveScale + pl.vx) * simDt;
+        pl.z += ((rz * ix + fz * iy) * baseSp * moveScale + pl.vz) * simDt;
+        const damp = slideTimer > 0 ? 2.1 : 3.5;
+        pl.vx *= Math.exp(-damp * simDt);
+        pl.vz *= Math.exp(-damp * simDt);
         pushB(pl, 0.72);
         if (clash.phase === 'BUY') {
           pl.z = Math.max(CS_SPAWN_BARRIER_Z + 0.9, pl.z);
         }
 
-        const groundY = getFloorY(pl.x, pl.z);
+        const groundY = getFloorY(pl.x, pl.z, pl.y);
         if (!pl.knocked && jumpPadCd <= 0) {
           const hitPad = resolveJumpPadHit(pl);
           if (hitPad && pl.y <= groundY + 0.5) {
@@ -2239,21 +2452,55 @@ export function buildLoneWolfMode(ctx: ModeBuilderContext): ModeController {
             particles.spawnShockwave(hitPad.x, 0.3, hitPad.z, 0x00e5ff, 3.2, 0.34);
           }
         }
-        if (!pl.knocked && !shopOpen && input.justPressed.A && pl.y <= groundY + 0.06) {
-          pl.vy = 6.9;
+        // Coyote time + Jump buffer for responsive ramp & ledge jumping
+        if (pl.y <= groundY + 0.08) {
+          coyoteT = 0.14;
+        } else {
+          coyoteT = Math.max(0, coyoteT - simDt);
+        }
+        if (!pl.knocked && !shopOpen && input.justPressed.A) {
+          jumpBufT = 0.12;
+          if (slideTimer > 0) slideTimer = 0; // Slide-jump cancel!
+        } else {
+          jumpBufT = Math.max(0, jumpBufT - simDt);
+        }
+        if (!pl.knocked && !shopOpen && jumpBufT > 0 && coyoteT > 0) {
+          pl.vy = 7.35;
+          jumpBufT = 0;
+          coyoteT = 0;
           sfx.jump();
+        }
+        // Subtle mantle/vault boost when pressing forward + jump into a crate/ledge
+        if (!pl.knocked && !shopOpen && pl.y > groundY + 0.08 && iy > 0.25 && (input.held.A || jumpBufT > 0) && pl.vy > -3.5) {
+          const aheadY = getFloorY(pl.x + fx * 0.98, pl.z + fz * 0.98, pl.y + 1.0);
+          if (aheadY - pl.y > 0.45 && aheadY - pl.y < 1.48) {
+            pl.vy = Math.max(pl.vy, 6.25);
+          }
         }
         pl.vy -= 18.5 * simDt;
         pl.y = Math.max(groundY, pl.y + pl.vy * simDt);
         if (pl.y <= groundY + 0.001) pl.vy = 0;
+        hitHeadT = Math.max(0, hitHeadT - dt);
         plCrawlNorm = pl.knocked ? clamp(il, 0, 1) : 0;
 
-        if (!pl.knocked && il > 0.1 && pl.y <= groundY + 0.05) {
+        if (!pl.knocked && il > 0.1 && pl.y <= groundY + 0.05 && slideTimer <= 0) {
           stepT += simDt;
-          bob += simDt * (overdriveLeft > 0 ? 11.5 : 9.2);
-          if (stepT > 0.34) {
+          bob += simDt * (overdriveLeft > 0 ? 11.8 : 9.2 + sprintBlend * 3.1);
+          const stepInterval = sprintBlend > 0.5 ? 0.26 : 0.34;
+          if (stepT > stepInterval) {
             stepT = 0;
             sfx.step();
+          }
+        }
+
+        // Pop-in scale settle for newly deployed Gloo Walls
+        for (let gi = 0; gi < glooWalls.length; gi++) {
+          const gg = glooWalls[gi].group;
+          if (gg.scale.y < 0.999) {
+            const k = Math.min(1, simDt * 18);
+            gg.scale.x += (1 - gg.scale.x) * k;
+            gg.scale.y += (1 - gg.scale.y) * k;
+            gg.scale.z += (1 - gg.scale.z) * k;
           }
         }
 
@@ -2312,9 +2559,11 @@ export function buildLoneWolfMode(ctx: ModeBuilderContext): ModeController {
 
       // Camera: 1st-Person alive, 3rd-Person orbit when KNOCKED (Free Fire crawl), Enhanced Spectate when eliminated
       ads += ((adsToggle && pl.alive && !pl.knocked && !shopOpen ? 1 : 0) - ads) * Math.min(1, simDt * 13);
-      const fv = 75 - ads * (75 - FPS_WEAPONS[w].zm);
-      if (Math.abs(camera.fov - fv) > 0.1) {
+      const desiredNear = pl.alive && !pl.knocked && activeEmoteIdx === null ? 0.06 : prevCamNear;
+      const fv = 75 + sprintBlend * 5.2 + (slideTimer > 0 ? 3.0 : 0) - ads * (75 - FPS_WEAPONS[w].zm);
+      if (Math.abs(camera.fov - fv) > 0.1 || Math.abs(camera.near - desiredNear) > 0.001) {
         camera.fov = fv;
+        camera.near = desiredNear;
         camera.updateProjectionMatrix();
       }
       kick = Math.max(0, kick - simDt * 3);
@@ -2365,13 +2614,15 @@ export function buildLoneWolfMode(ctx: ModeBuilderContext): ModeController {
       } else if (pl.alive && !pl.knocked) {
         playerBody.visible = false;
         plKnockRing.visible = true;
-        camera.position.set(pl.x, pl.y + 1.6 + Math.sin(bob) * 0.04, pl.z);
+        const eyeH = 1.6 - crouchBlend * 0.56;
+        camera.position.set(pl.x, pl.y + eyeH + Math.sin(bob) * (0.04 + sprintBlend * 0.025) * (1 - crouchBlend * 0.6), pl.z);
         if (shake > 0) {
           shake = Math.max(0, shake - simDt);
           camera.position.x += (Math.random() - 0.5) * shake;
           camera.position.y += (Math.random() - 0.5) * shake;
         }
-        camera.rotation.set(pl.pit + kick * 0.1, pl.yaw + Math.PI, 0);
+        const slideRoll = slideTimer > 0 ? -0.072 * (slideTimer / 0.52) : 0;
+        camera.rotation.set(pl.pit + kick * 0.1, pl.yaw + Math.PI, slideRoll);
       } else if (pl.alive && pl.knocked) {
         // Show local player's 3D body in Free Fire hands-and-knees crawl pose!
         playerBody.visible = true;
@@ -2432,16 +2683,43 @@ export function buildLoneWolfMode(ctx: ModeBuilderContext): ModeController {
       }
 
       if (vm) {
+        vmIdlePhase += simDt;
         vm.visible = pl.alive && !pl.knocked && activeEmoteIdx === null && !(ads > 0.72 && w === 3);
+        const adsInv = 1 - ads * 0.82;
+        const idleX = Math.sin(vmIdlePhase * 1.65) * 0.0045 * adsInv;
+        const idleY = Math.cos(vmIdlePhase * 3.3) * 0.0032 * adsInv;
         const swayX = clamp(-ax * 0.0025, -0.028, 0.028);
         const swayY = clamp(ay * 0.002, -0.022, 0.022);
         const equipDrop = equipT > 0 ? Math.sin((equipT / 0.22) * Math.PI * 0.5) * 0.18 : 0;
+        const sprintCant = sprintBlend * (1 - ads);
+        const slideTilt = slideTimer > 0 ? slideTimer / 0.52 : 0;
+        const reloadDur = Math.max(0.1, FPS_WEAPONS[w].rl);
+        const reloadU = rl > 0 ? clamp(1 - rl / reloadDur, 0, 1) : 0;
+        const reloadArc = rl > 0 ? Math.sin(reloadU * Math.PI) : 0;
+        const bobScale = (1 + sprintBlend * 0.65) * (1 - ads * 0.78) * (slideTimer > 0 ? 0.2 : 1);
         vm.position.set(
-          0.23 - ads * 0.23 + Math.sin(bob) * 0.01 + swayX,
-          -0.155 + ads * 0.045 - (rl > 0 ? 0.14 : 0) - equipDrop + Math.sin(bob * 2) * 0.008 + swayY,
-          -0.34 + ads * 0.1 + kick * 0.1
+          0.23 - ads * 0.23 - sprintCant * 0.045 + Math.sin(bob) * 0.011 * bobScale + idleX + swayX,
+          -0.155 + ads * 0.045 - reloadArc * 0.16 - equipDrop - sprintCant * 0.032 + Math.sin(bob * 2) * 0.0085 * bobScale + idleY + swayY,
+          -0.34 + ads * 0.1 + kick * 0.1 + sprintCant * 0.02
         );
-        vm.rotation.set(kick * 0.5 - (rl > 0 ? 0.6 : 0) - equipDrop * 1.8 + swayY * 1.4, -swayX * 1.8, Math.sin(bob) * 0.02);
+        vm.rotation.set(
+          kick * 0.5 - reloadArc * 0.58 - equipDrop * 1.8 - sprintCant * 0.08 + swayY * 1.4,
+          -swayX * 1.8 + sprintCant * 0.2,
+          Math.sin(bob) * 0.022 * bobScale + sprintCant * 0.24 + slideTilt * 0.22 - reloadArc * 0.28
+        );
+        // Guarantee FPS weapon viewmodel never clips into walls even when pressed directly against cover
+        if (!vm.userData.noClipApplied) {
+          vm.userData.noClipApplied = true;
+          vm.traverse((obj) => {
+            const m = obj as THREE.Mesh;
+            if (!m.isMesh || !m.material) return;
+            m.renderOrder = obj === mf ? 1000 : 999;
+            const mats = Array.isArray(m.material) ? m.material : [m.material];
+            mats.forEach((mat) => {
+              mat.depthTest = false;
+            });
+          });
+        }
       }
 
       explosiveBarrels.forEach((bar) => {
@@ -2602,7 +2880,7 @@ export function buildLoneWolfMode(ctx: ModeBuilderContext): ModeController {
             pl.bleedHp = 100;
             b.reviveProgress = 0;
             sfx.pickup();
-            callbacks.onBannerMsg(`💚 أنعشك ${b.nm}!`);
+            callbacks.onBannerMsg(`أنعشك ${b.nm}!`);
           }
           return;
         }
@@ -2881,7 +3159,7 @@ export function buildLoneWolfMode(ctx: ModeBuilderContext): ModeController {
             p.t = 14;
             p.m.visible = false;
             sfx.pickup();
-            callbacks.onBannerMsg('🛡️ +45 درع تكتيكي');
+            callbacks.onBannerMsg('+45 درع تكتيكي');
           }
         }
       });
@@ -3083,7 +3361,21 @@ export function buildLoneWolfMode(ctx: ModeBuilderContext): ModeController {
       }
     },
     dispose() {
+      clearGlooWalls();
+      if (vm) {
+        camera.remove(vm);
+        vm = null;
+      }
+      camera.near = prevCamNear;
+      camera.rotation.z = 0;
+      camera.updateProjectionMatrix();
+      kasbahAbort.abort();
+      kasbahSky.dispose();
+      kasbahProps.dispose();
+      kasbahGlbLoaded?.dispose();
       cancelActiveEmote(0.05);
+      sfx.stopEmoteTrack(0.05);
+      sfx.stopEngine();
     },
   };
 }

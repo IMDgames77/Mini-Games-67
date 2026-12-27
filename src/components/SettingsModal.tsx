@@ -722,7 +722,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       }}
                       className="text-right text-[11px] font-bold text-[#9be7ff] tabular-nums cursor-pointer"
                     >
-                      v{appVersion} · {upToDateNotice && !updateAvailable ? 'محدّث لآخر نسخة ✓' : 'تحديث تلقائي سريع'}
+                      v{appVersion} · {upToDateNotice && !updateAvailable ? 'محدّث لآخر نسخة' : 'تحديث تلقائي سريع'}
                     </button>
                   </div>
                   {updateAvailable ? (

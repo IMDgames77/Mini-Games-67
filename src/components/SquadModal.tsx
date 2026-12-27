@@ -266,7 +266,7 @@ export const SquadModal: React.FC<SquadModalProps> = ({
                     : 'bg-[#ffd54f] text-[#221400]'
                 }`}
               >
-                {selfMember?.ready ? 'حالتي: جاهز للعب ✓' : 'تفعيل حالة جاهز'}
+                {selfMember?.ready ? 'حالتي: جاهز للعب' : 'تفعيل حالة جاهز'}
               </button>
               {squad.members.length > 1 && (
                 <button

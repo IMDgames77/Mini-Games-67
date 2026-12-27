@@ -471,6 +471,7 @@ export function captureRendererThumbnail(
   camera: THREE.Camera
 ): string | null {
   try {
+    if (renderer.getContext().isContextLost()) return null;
     renderer.render(scene, camera);
     return renderer.domElement.toDataURL('image/webp', 0.82);
   } catch {

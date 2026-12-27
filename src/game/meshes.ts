@@ -8,10 +8,30 @@ import {
 } from './textures';
 import {
   clamp,
+  HATS,
   type GuardMaskShape,
   type SkinItem,
   type WeaponSkinItem,
 } from './rules';
+import {
+  getCachedGlbSkin,
+  instantiateGlbRig,
+  onGlbSkinReady,
+  type GlbTemplateEntry,
+} from './glbRigAdapter';
+import {
+  getCachedGlbHat,
+  instantiateGlbHat,
+  onGlbHatReady,
+  type HatTemplateEntry,
+} from './glbHatAdapter';
+import {
+  getCachedWeaponPack,
+  instantiateGlbWeapon,
+  onWeaponPackReady,
+  type WeaponPackCache,
+} from './glbWeaponAdapter';
+import { getCatalogOverride } from './catalogOverrides';
 
 function b64u(q: string): Uint8Array {
   const b = atob(q);
@@ -447,6 +467,8 @@ export interface BeanRig {
   spr?: THREE.Object3D[];
   halo?: THREE.Object3D[];
   emoteBall?: THREE.Mesh;
+  isGlb?: boolean;
+  syncGlbRig?: () => void;
 }
 
 let sharedEmoteBallGeo: THREE.SphereGeometry | null = null;
@@ -631,6 +653,142 @@ export function buildBean(
 
   const u = g.userData as BeanRig;
   u.root = root;
+
+  const hydrateWithGlb = (entry: GlbTemplateEntry) => {
+    // Clear any procedural fallback meshes so the GLB skin renders pure and unmodified with zero extra parts
+    while (g.children.length > 0) {
+      g.remove(g.children[0]);
+    }
+    const inst = instantiateGlbRig(entry, 1.6);
+    g.add(inst.wrapper);
+
+    // Subtle ground contact shadow matching scene aesthetic without touching the model
+    const sh = new THREE.Mesh(getShadowPlaneGeo(), getShadowPlaneMat());
+    sh.rotation.x = -Math.PI / 2;
+    sh.position.y = 0.008;
+    g.add(sh);
+
+    // Invisible proxy nodes driven by all existing game animations & emotes
+    const pRoot = new THREE.Group();
+    const pTorso = new THREE.Group();
+    const pAL = new THREE.Group();
+    const pAR = new THREE.Group();
+    const pEL = new THREE.Group();
+    const pER = new THREE.Group();
+    const pLL = new THREE.Group();
+    const pLR = new THREE.Group();
+    const pKL = new THREE.Group();
+    const pKR = new THREE.Group();
+    const pHead = new THREE.Group();
+
+    const proxies = {
+      root: pRoot,
+      torso: pTorso,
+      aL: pAL,
+      aR: pAR,
+      eL: pEL,
+      eR: pER,
+      lL: pLL,
+      lR: pLR,
+      kL: pKL,
+      kR: pKR,
+      head: pHead,
+    };
+
+    u.root = pRoot;
+    u.torso = pTorso;
+    u.aL = pAL;
+    u.aR = pAR;
+    u.eL = pEL;
+    u.eR = pER;
+    u.lL = pLL;
+    u.lR = pLR;
+    u.kL = pKL;
+    u.kR = pKR;
+    u.head = pHead;
+    u.br = [];
+    u.mS = undefined;
+    u.mO = undefined;
+    u.tl = undefined;
+    u.spr = undefined;
+    u.halo = undefined;
+    u.emoteBall = undefined;
+    u.isGlb = true;
+    u.syncGlbRig = () => inst.syncFromProxies(proxies);
+
+    // Attach equipped Hat/Mask (GLB or procedural) cleanly to the GLB Head bone — zero clipping or head distortion
+    const mountHatOnGlbHead = () => {
+      if (hat <= 0) return;
+      const headNode = inst.headMetric.headNode;
+      // Clear any previous hat attached by an async swap
+      for (let i = headNode.children.length - 1; i >= 0; i--) {
+        if (headNode.children[i].userData?.isGlbHat || headNode.children[i].userData?.isProcHatOnGlb) {
+          headNode.remove(headNode.children[i]);
+        }
+      }
+      const hatItem = HATS[hat];
+      const hatOv = getCatalogOverride('hat', hat);
+      const hatGlbPath = hatOv?.customGlbUrl || hatItem?.glbPath;
+      if (hatGlbPath) {
+        const applyHat = (hEntry: HatTemplateEntry) => {
+          for (let i = headNode.children.length - 1; i >= 0; i--) {
+            if (headNode.children[i].userData?.isGlbHat) headNode.remove(headNode.children[i]);
+          }
+          const hObj = instantiateGlbHat(hEntry, hatGlbPath, hat, inst.headMetric, resolvedVariant);
+          // On GLB skins we cannot hide individual hair meshes without touching the body SkinnedMesh,
+          // so give fullMask hats a slight clean extra clearance to prevent hair/face poke-through.
+          if (hObj.userData.fitMode === 'fullMask') {
+            hObj.scale.multiplyScalar(1.12);
+          }
+          headNode.add(hObj);
+        };
+        const cachedH = getCachedGlbHat(hatGlbPath);
+        if (cachedH) applyHat(cachedH);
+        else onGlbHatReady(hatGlbPath, applyHat);
+      } else {
+        // Attach procedural hats 1..8 cleanly scaled to GLB head dimensions
+        let procHat: THREE.Group | null = null;
+        let yRatio = 0.68;
+        let extraScale = 1.0;
+        if (hat === 1) { procHat = buildCrown(); yRatio = 0.86; extraScale = 0.96; }
+        else if (hat === 5) { procHat = buildPirateHat(); yRatio = 0.78; extraScale = 0.98; }
+        else if (hat === 6) { procHat = buildValkyrieHelm(); yRatio = 0.72; extraScale = 1.02; }
+        else if (hat === 7) { procHat = buildSpaceHelmet(); yRatio = 0.04; extraScale = 1.12; }
+        else if (hat === 8) { procHat = buildSamuraiKabuto(); yRatio = 0.44; extraScale = 1.04; }
+        if (procHat) {
+          const invP = 1 / Math.max(0.05, inst.headMetric.parentScale);
+          const sc = (inst.headMetric.radius / 0.365) * 0.68 * extraScale * invP;
+          procHat.scale.setScalar(sc);
+          procHat.position.set(0, (inst.headMetric.centerY + inst.headMetric.radius * yRatio) * invP, 0);
+          procHat.userData.isProcHatOnGlb = true;
+          headNode.add(procHat);
+        }
+      }
+    };
+    mountHatOnGlbHead();
+
+    // Relaxed natural idle arms immediately (never T-pose)
+    pAL.rotation.set(0, 0, -0.14);
+    pAR.rotation.set(0, 0, 0.14);
+    pEL.rotation.set(-0.18, 0, 0);
+    pER.rotation.set(-0.18, 0, 0);
+    inst.syncFromProxies(proxies);
+  };
+
+  const skinOv = typeof skinIdx === 'number' ? getCatalogOverride('sk', skinIdx) : null;
+  const glbPath = skinOv?.customGlbUrl || (typeof skinInput === 'object' ? skinInput.glbPath : undefined);
+  if (glbPath) {
+    const cachedGlb = getCachedGlbSkin(glbPath);
+    if (cachedGlb) {
+      hydrateWithGlb(cachedGlb);
+      return g;
+    }
+    // Kick off async load and swap in-place seamlessly the moment the GLB template is ready
+    onGlbSkinReady(glbPath, (entry) => {
+      hydrateWithGlb(entry);
+    });
+  }
+
   const pal = heroPalette(sk, resolvedVariant);
   const gm3 = getToonGradient();
   const isGoldHero = sk.c === 0xffd740;
@@ -2280,6 +2438,40 @@ export function buildBean(
     kb.position.y = 0.185;
     if (kb.userData.springNode) u.spr!.push(kb.userData.springNode as THREE.Object3D);
     hd.add(kb);
+  } else if (hat > 0) {
+    const hatItem = HATS[hat];
+    const hatOv = getCatalogOverride('hat', hat);
+    const hatGlbPath = hatOv?.customGlbUrl || hatItem?.glbPath;
+    if (hatGlbPath) {
+      const mountProcGlbHat = (hEntry: HatTemplateEntry) => {
+        for (let i = hd.children.length - 1; i >= 0; i--) {
+          if (hd.children[i].userData?.isGlbHat) hd.remove(hd.children[i]);
+        }
+        const hObj = instantiateGlbHat(
+          hEntry,
+          hatGlbPath,
+          hat,
+          {
+            radius: 0.365,
+            centerY: 0.08,
+            centerZ: headZ,
+            parentScale: 1,
+          },
+          resolvedVariant
+        );
+        if (hObj.userData.fitMode === 'fullMask') {
+          hd.children.forEach((ch) => {
+            if (!ch.userData?.isGlbHat) ch.visible = false;
+          });
+          // Seat the mask jaw directly onto the procedural bean collar (hidden head sphere sits high at centerY: 0.08)
+          hObj.position.y -= 0.14;
+        }
+        hd.add(hObj);
+      };
+      const cachedH = getCachedGlbHat(hatGlbPath);
+      if (cachedH) mountProcGlbHat(cachedH);
+      else onGlbHatReady(hatGlbPath, mountProcGlbHat);
+    }
   }
 
   const { geo: ebGeo, mat: ebMat } = getEmoteBallAssets();
@@ -2367,6 +2559,7 @@ export function animateBean(
         Math.PI / 2 - (b.userData.s as number) * (shock ? -0.14 : angry ? -0.2 : 0.06);
     });
   }
+  u.syncGlbRig?.();
 }
 
 /**
@@ -2432,6 +2625,7 @@ export function poseShooterBean(
     weaponRig.position.set(0.16 + bobX, 0.69 + bobY, 0.29 - recoil * 0.08);
     weaponRig.rotation.set(-recoil * 0.26 + breathe * 0.12, 0.04, -sway * 0.35);
   }
+  u.syncGlbRig?.();
 }
 
 /**
@@ -2482,6 +2676,7 @@ export function poseKnockedBean(
   if (weaponRig) {
     weaponRig.visible = false;
   }
+  u.syncGlbRig?.();
 }
 
 export type WinnerCelebrationStyle =
@@ -3327,6 +3522,7 @@ export function poseCelebrationBean(
       u.mO.visible = false;
     }
   }
+  u.syncGlbRig?.();
 }
 
 /**
@@ -3358,6 +3554,7 @@ export function poseSadBean(g: THREE.Group, elapsed: number): void {
     u.mS.visible = false;
     u.mO.visible = true;
   }
+  u.syncGlbRig?.();
 }
 
 export function squashBean(g: THREE.Group, baseScale: number, vy: number, landAmt = 0): void {
@@ -3403,6 +3600,33 @@ export function buildGun(i: number, ws: WeaponSkinItem, wpIdx = 0): THREE.Group 
     }
   }
   const g = new THREE.Group();
+  const wpOv = getCatalogOverride('wp', wpIdx);
+  const targetGlbWeapon = wpOv?.weaponModelName || ws.glbWeaponName;
+  if (targetGlbWeapon) {
+    const applyGlbWeapon = (pack: WeaponPackCache) => {
+      const inst = instantiateGlbWeapon({
+        pack,
+        modelName: targetGlbWeapon,
+        wpIdx,
+        baseColor: ws.c,
+        emissiveColor: ws.e,
+        effect: ws.effect,
+      });
+      if (!inst) return;
+      while (g.children.length > 0) g.remove(g.children[0]);
+      g.add(inst);
+      g.userData.isGlbWeapon = true;
+    };
+    const cachedPack = getCachedWeaponPack();
+    if (cachedPack) {
+      applyGlbWeapon(cachedPack);
+      if (g.userData.isGlbWeapon) {
+        return g;
+      }
+    } else {
+      onWeaponPackReady(applyGlbWeapon);
+    }
+  }
   const k = GKEY[i % GKEY.length];
   const baseCols = [0xd68c64, 0x26c6da, 0x8d6e63, 0x66bb6a, 0xffa726, 0x7c4dff];
   const metalBump = createBrushedMetalBumpTexture();

@@ -220,11 +220,13 @@ export function buildDevRoomMode(ctx: ModeBuilderContext): ModeController {
     .filter((o) => (o as THREE.Light).isLight)
     .forEach((l) => scene.remove(l));
 
-  const hemiLight = new THREE.HemisphereLight(0xbce7ff, 0x1e293b, 0.75);
+  const isMobileTouch =
+    typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches ?? false);
+  const hemiLight = new THREE.HemisphereLight(0xbce7ff, 0x1e293b, isMobileTouch ? 0.92 : 0.75);
   const keyLight = new THREE.DirectionalLight(0xfff4d6, 1.65);
   keyLight.position.set(8, 12, 7);
-  keyLight.castShadow = !isSoftwareGl;
-  keyLight.shadow.mapSize.set(1024, 1024);
+  keyLight.castShadow = !isSoftwareGl && !isMobileTouch;
+  keyLight.shadow.mapSize.set(512, 512);
   keyLight.shadow.camera.left = keyLight.shadow.camera.bottom = -16;
   keyLight.shadow.camera.right = keyLight.shadow.camera.top = 16;
   keyLight.shadow.bias = -0.0005;
@@ -291,7 +293,8 @@ export function buildDevRoomMode(ctx: ModeBuilderContext): ModeController {
 
   // Interactive Sandbox Test Hero (WASD + Space) beside turntable
   let runnerSkinIdx = callbacks.getSave().sk ?? 0;
-  let runnerMesh = buildBean(SKINS[runnerSkinIdx] ?? SKINS[0], callbacks.getSave().hat ?? 0, runnerSkinIdx, {
+  let previewHatIdx = callbacks.getSave().hat ?? 0;
+  let runnerMesh = buildBean(SKINS[runnerSkinIdx] ?? SKINS[0], previewHatIdx, runnerSkinIdx, {
     guardMaskShape: callbacks.getSave().guardMaskShape,
   });
   runnerMesh.position.set(-4.6, 0, -1.6);
@@ -435,13 +438,13 @@ export function buildDevRoomMode(ctx: ModeBuilderContext): ModeController {
     disposeCurrentShowcase();
     const safeIdx = Math.max(0, Math.min(SKINS.length - 1, skinIdx));
     runnerSkinIdx = safeIdx;
-    const bean = buildBean(SKINS[safeIdx], callbacks.getSave().hat ?? 0, safeIdx, {
+    const bean = buildBean(SKINS[safeIdx], previewHatIdx, safeIdx, {
       guardMaskShape: callbacks.getSave().guardMaskShape,
     });
     bean.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) {
-        o.castShadow = true;
-        o.receiveShadow = true;
+        o.castShadow = !isMobileTouch && !isSoftwareGl;
+        o.receiveShadow = !isMobileTouch && !isSoftwareGl;
       }
     });
     turntable.spinPlate.add(bean);
@@ -637,6 +640,11 @@ export function buildDevRoomMode(ctx: ModeBuilderContext): ModeController {
     previewSkinIndex: (idx) => {
       mountBuiltInSkin(idx);
       pushDevLog('info', 'Vault', `معاينة السكن: ${SKINS[idx]?.n ?? idx}`);
+    },
+    previewHatIndex: (hatIdx) => {
+      previewHatIdx = Math.max(0, hatIdx);
+      mountBuiltInSkin(runnerSkinIdx);
+      pushDevLog('info', 'Vault', `معاينة القبعة/الماسك: #${previewHatIdx}`);
     },
     loadGlbFile: async (file) => {
       const loaded = await assetMgr.loadFromFile(file);

@@ -122,8 +122,8 @@ export function createInitialSquad(params: {
       {
         uid: safeUid,
         displayName: sanitizeSquadName(params.displayName),
-        sk: Math.max(0, Math.min(30, Math.floor(params.sk))),
-        hat: Math.max(0, Math.min(20, Math.floor(params.hat))),
+        sk: Math.max(0, Math.min(60, Math.floor(params.sk))),
+        hat: Math.max(0, Math.min(30, Math.floor(params.hat))),
         ready: true,
         isBot: false,
         isHost: true,
@@ -243,56 +243,9 @@ export function loadLocalSquad(selfParams: {
   sk: number;
   hat: number;
 }): SquadState {
+  // Always start fresh sessions as solo so closed/reopened clients never stay stuck in stale squads
   try {
-    const raw = localStorage.getItem(SQUAD_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<SquadState>;
-      if (parsed && Array.isArray(parsed.members) && parsed.members.length > 0) {
-        const sanitizedMembers = parsed.members
-          .slice(0, MAX_SQUAD_SIZE)
-          .map((m, idx) => ({
-            uid: sanitizeDocId(m.uid) || `member_${idx}`,
-            displayName: sanitizeSquadName(m.displayName),
-            sk: Math.max(0, Math.min(30, Number(m.sk) || 0)),
-            hat: Math.max(0, Math.min(20, Number(m.hat) || 0)),
-            ready: Boolean(m.ready),
-            isBot: Boolean(m.isBot),
-            isHost: idx === 0 || m.uid === selfParams.uid,
-            slotIndex: Number.isInteger(m.slotIndex) ? Math.max(0, Math.min(3, m.slotIndex)) : idx,
-          }));
-        // Always ensure self is present with latest skin/hat/name
-        const selfIdx = sanitizedMembers.findIndex((m) => !m.isBot);
-        if (selfIdx >= 0) {
-          sanitizedMembers[selfIdx] = {
-            ...sanitizedMembers[selfIdx],
-            uid: sanitizeDocId(selfParams.uid) || 'local_player',
-            displayName: sanitizeSquadName(selfParams.displayName),
-            sk: Math.max(0, Math.min(30, selfParams.sk)),
-            hat: Math.max(0, Math.min(20, selfParams.hat)),
-            slotIndex: 0,
-            isHost: true,
-          };
-        } else {
-          sanitizedMembers.unshift({
-            uid: sanitizeDocId(selfParams.uid) || 'local_player',
-            displayName: sanitizeSquadName(selfParams.displayName),
-            sk: Math.max(0, Math.min(30, selfParams.sk)),
-            hat: Math.max(0, Math.min(20, selfParams.hat)),
-            ready: true,
-            isBot: false,
-            isHost: true,
-            slotIndex: 0,
-          });
-        }
-        return {
-          squadId: sanitizeDocId(parsed.squadId || '') || `sq_${sanitizeDocId(selfParams.uid) || 'local'}`,
-          hostUid: sanitizeDocId(selfParams.uid) || 'local_player',
-          members: sanitizedMembers.slice(0, MAX_SQUAD_SIZE),
-          activeEmote: null,
-          isOnline: false,
-        };
-      }
-    }
+    localStorage.removeItem(SQUAD_STORAGE_KEY);
   } catch {
     // ignore storage errors
   }
@@ -323,8 +276,8 @@ export function loadLocalFriends(): FriendRecord[] {
         return parsed.slice(0, 40).map((f) => ({
           uid: sanitizeDocId(f.uid) || 'bot',
           displayName: sanitizeSquadName(f.displayName),
-          sk: Math.max(0, Math.min(30, Number(f.sk) || 0)),
-          hat: Math.max(0, Math.min(20, Number(f.hat) || 0)),
+          sk: Math.max(0, Math.min(60, Number(f.sk) || 0)),
+          hat: Math.max(0, Math.min(30, Number(f.hat) || 0)),
           xp: Math.max(0, Number(f.xp) || 0),
           status: f.status === 'online' || f.status === 'in_match' ? f.status : 'offline',
           isLocalBot: Boolean(f.isLocalBot),
@@ -353,7 +306,7 @@ export async function searchPublicPlayers(queryText: string): Promise<FriendReco
   if (!canUseOnlineSquad()) return [];
   const path = 'leaderboard';
   try {
-    const q = query(collection(db, path), where('isPublic', '==', true), limit(25));
+    const q = query(collection(db, path), where('isPublic', '==', true), limit(100));
     const snap = await getDocs(q);
     const term = queryText.trim().toLowerCase();
     const results: FriendRecord[] = [];
@@ -366,14 +319,15 @@ export async function searchPublicPlayers(queryText: string): Promise<FriendReco
         results.push({
           uid: String(data.uid),
           displayName: sanitizeSquadName(String(data.displayName || 'لاعب')),
-          sk: Number(data.sk) || 0,
-          hat: Number(data.hat) || 0,
+          sk: Math.max(0, Math.min(60, Number(data.sk) || 0)),
+          hat: Math.max(0, Math.min(30, Number(data.hat) || 0)),
           xp: Number(data.xp) || 0,
-          status: 'online',
+          status: 'offline',
         });
       }
     });
-    return results.slice(0, 15);
+    results.sort((a, b) => b.xp - a.xp);
+    return results.slice(0, 40);
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, path);
   }
@@ -389,8 +343,8 @@ export async function syncOnlineSquadDocument(squad: SquadState): Promise<void> 
   const memberList = squad.members.slice(0, MAX_SQUAD_SIZE).map((m) => ({
     uid: sanitizeDocId(m.uid) || 'bot',
     displayName: sanitizeSquadName(m.displayName),
-    sk: Math.max(0, Math.min(30, Math.floor(m.sk))),
-    hat: Math.max(0, Math.min(20, Math.floor(m.hat))),
+    sk: Math.max(0, Math.min(60, Math.floor(m.sk))),
+    hat: Math.max(0, Math.min(30, Math.floor(m.hat))),
     ready: Boolean(m.ready),
     isBot: Boolean(m.isBot),
     isHost: Boolean(m.isHost),
@@ -431,7 +385,8 @@ export function subscribeToSquad(
     members: SquadMemberRecord[];
     activeEmote: SquadEmoteEvent | null;
     pendingLaunch?: SquadPendingLaunch | null;
-  }) => void
+  }) => void,
+  onMissing?: () => void
 ): Unsubscribe {
   const safeId = sanitizeDocId(squadId);
   if (!safeId || !canUseOnlineSquad()) {
@@ -441,7 +396,10 @@ export function subscribeToSquad(
   return onSnapshot(
     doc(db, 'squads', safeId),
     (snap) => {
-      if (!snap.exists()) return;
+      if (!snap.exists()) {
+        onMissing?.();
+        return;
+      }
       const d = snap.data();
       const members: SquadMemberRecord[] = Array.isArray(d.members)
         ? d.members.slice(0, MAX_SQUAD_SIZE).map((m: Record<string, unknown>, idx: number) => ({
@@ -509,7 +467,7 @@ export async function broadcastSquadEmote(squadId: string, emoteIdx: number | nu
           ? null
           : {
               uid: user.uid,
-              emoteIdx: Math.max(0, Math.min(30, Math.floor(emoteIdx))),
+              emoteIdx: Math.max(0, Math.min(60, Math.floor(emoteIdx))),
               startedAtMs: Date.now(),
               instanceId,
             },
@@ -641,8 +599,8 @@ export async function respondToSquadInvite(
       currentMembers.push({
         uid: user.uid,
         displayName: sanitizeSquadName(selfProfile.displayName),
-        sk: Math.max(0, Math.min(30, Math.floor(selfProfile.sk))),
-        hat: Math.max(0, Math.min(20, Math.floor(selfProfile.hat))),
+        sk: Math.max(0, Math.min(60, Math.floor(selfProfile.sk))),
+        hat: Math.max(0, Math.min(30, Math.floor(selfProfile.hat))),
         ready: true,
         isBot: false,
         isHost: false,
@@ -676,13 +634,29 @@ export async function leaveOnlineSquad(squad: SquadState): Promise<void> {
   if (!sqId) return;
   const path = `squads/${sqId}`;
   try {
+    const remaining = squad.members.filter((m) => m.uid !== user.uid);
+    const remainingHumans = remaining.filter((m) => !m.isBot);
     if (squad.hostUid === user.uid) {
-      await deleteDoc(doc(db, 'squads', sqId));
+      if (remainingHumans.length === 0) {
+        await deleteDoc(doc(db, 'squads', sqId));
+      } else {
+        // Host migration: promote the first remaining human player seamlessly
+        const nextHostUid = remainingHumans[0].uid;
+        const migratedMembers = remaining.map((m) => ({
+          ...m,
+          isHost: m.uid === nextHostUid,
+        }));
+        await updateDoc(doc(db, 'squads', sqId), {
+          hostUid: nextHostUid,
+          memberUids: remainingHumans.map((m) => m.uid),
+          members: migratedMembers,
+          pendingLaunch: null,
+          updatedAt: serverTimestamp(),
+        });
+      }
     } else {
-      const remaining = squad.members.filter((m) => m.uid !== user.uid);
-      const remainingUids = remaining.filter((m) => !m.isBot).map((m) => m.uid);
       await updateDoc(doc(db, 'squads', sqId), {
-        memberUids: remainingUids,
+        memberUids: remainingHumans.map((m) => m.uid),
         members: remaining,
         updatedAt: serverTimestamp(),
       });
@@ -691,3 +665,19 @@ export async function leaveOnlineSquad(squad: SquadState): Promise<void> {
     handleFirestoreError(err, OperationType.DELETE, path);
   }
 }
+
+export async function clearSquadPendingLaunch(squadId: string): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !canUseOnlineSquad() || !user.emailVerified) return;
+  const safeId = sanitizeDocId(squadId);
+  if (!safeId) return;
+  try {
+    await updateDoc(doc(db, 'squads', safeId), {
+      pendingLaunch: null,
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Non-critical cleanup
+  }
+}
+

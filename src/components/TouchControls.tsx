@@ -22,6 +22,7 @@ interface TouchControlsProps {
   mode: GameMode;
   input: InputState;
   hud?: HudSnapshot;
+  controllerActive?: boolean;
   onToggleClashShop?: () => void;
   onOpenEmoteWheel?: () => void;
 }
@@ -30,6 +31,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
   mode,
   input,
   hud,
+  controllerActive = false,
   onToggleClashShop,
   onOpenEmoteWheel,
 }) => {
@@ -45,6 +47,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
   }, []);
 
   if (mode === 'LOBBY') return null;
+  if (controllerActive && !forceTouch) return null;
 
   const visClass = forceTouch ? 'block' : 'lg:hidden';
 
@@ -242,7 +245,57 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
               <FpsSwapIcon className="w-6 h-6" />
             </button>
 
-            {/* Fortnite-style Emote Wheel Trigger */}
+            {/* Crouch / Slide */}
+            <button
+              type="button"
+              aria-label="انحناء / انزلاق"
+              aria-pressed={Boolean(lwHud?.isCrouching || lwHud?.isSliding)}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                setHold('crouch', true);
+              }}
+              onPointerUp={() => setHold('crouch', false)}
+              onPointerCancel={() => setHold('crouch', false)}
+              className={`fixed right-[156px] bottom-[154px] flex h-11 w-11 items-center justify-center rounded-full border-2 shadow-lg active:scale-95 transition-colors ${
+                lwHud?.isCrouching || lwHud?.isSliding
+                  ? 'border-[#facc15] bg-[#f59e0b]/40 text-[#fef08a]'
+                  : 'border-white/65 bg-black/35 text-white'
+              }`}
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="13" cy="5.5" r="2.2" />
+                <path d="M9 12.5l4-2.5 3.5 3.5" />
+                <path d="M7.5 18.5l4-3.5 3.5 2 3.5-1.5" />
+              </svg>
+            </button>
+
+            {/* Gloo Wall Deploy (Free Fire Tactical Shield) */}
+            {lwHud?.isClashSquad && lwHud.phase === 'COMBAT' && (
+              <button
+                type="button"
+                aria-label="جدار الحماية"
+                disabled={(lwHud.glooWallsLeft ?? 0) <= 0}
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  e.preventDefault();
+                  input.justPressed.deployGlooWall = true;
+                }}
+                className={`fixed right-[94px] bottom-[198px] flex h-11 w-11 items-center justify-center rounded-full border-2 shadow-lg active:scale-95 transition ${
+                  (lwHud.glooWallsLeft ?? 0) > 0
+                    ? 'border-[#38bdf8] bg-[#0284c7]/45 text-[#e0f2fe]'
+                    : 'border-white/25 bg-black/25 text-white/35 opacity-55'
+                }`}
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 3l8 4v5c0 4.8-3.4 8-8 9-4.6-1-8-4.2-8-9V7l8-4z" fill="rgba(56,189,248,0.28)" />
+                </svg>
+                <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#0f172a] border border-[#38bdf8] px-1 text-[9px] font-black text-[#7dd3fc] tabular-nums">
+                  {lwHud.glooWallsLeft ?? 0}
+                </span>
+              </button>
+            )}
+
+            {/* Compact Emote Wheel Trigger (tucked clear of firing arc) */}
             {onOpenEmoteWheel && (
               <button
                 type="button"
@@ -252,13 +305,13 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
                   e.preventDefault();
                   onOpenEmoteWheel();
                 }}
-                className={`fixed right-[156px] bottom-[102px] flex h-11 w-11 items-center justify-center rounded-full border-2 shadow-lg active:scale-95 cursor-pointer ${
+                className={`fixed right-[156px] bottom-[106px] flex h-9 w-9 items-center justify-center rounded-full border shadow-md active:scale-95 cursor-pointer ${
                   typeof lwHud?.activeEmoteIdx === 'number'
                     ? 'border-[#facc15] bg-[#0284c7]/90 text-[#fef08a]'
-                    : 'border-white/70 bg-black/35 text-white'
+                    : 'border-white/55 bg-black/30 text-white/90'
                 }`}
               >
-                <Smile className="w-5 h-5" />
+                <Smile className="w-4 h-4" />
               </button>
             )}
           </div>

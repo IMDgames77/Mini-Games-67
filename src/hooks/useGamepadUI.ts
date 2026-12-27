@@ -191,7 +191,7 @@ export function useGamepadUI(opts: UseGamepadUIOptions): GamepadDeviceInfo | nul
           standard: pad.mapping === 'standard',
         });
         if (notify) {
-          optsRef.current.onBanner(`🎮 تم توصيل ${name}`);
+          optsRef.current.onBanner(`تم توصيل ${name}`);
         }
       }
     };

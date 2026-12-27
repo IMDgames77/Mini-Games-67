@@ -7,7 +7,8 @@ import { EmoteWheel } from './components/EmoteWheel';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { GameHud } from './components/GameHud';
 import { InviteToast } from './components/InviteToast';
-import { LeaderboardModal } from './components/LeaderboardModal';
+import { Zap } from 'lucide-react';
+import { LeaderboardModal, type InspectedPlayerTarget } from './components/LeaderboardModal';
 import { LoadingOverlay } from './components/LoadingOverlay';
 import { LobbyOverlay, type PlayableMode } from './components/LobbyOverlay';
 import { MissionsModal } from './components/MissionsModal';
@@ -28,10 +29,18 @@ import {
   isDevRoomUnlocked,
 } from './game/contentManifest';
 import { installDevConsoleCapture, pushDevLog } from './game/devLog';
+import { hydrateCustomGlbSkins } from './game/customSkinsStore';
 import { useAppUpdate } from './hooks/useAppUpdate';
 import { useFullscreen } from './hooks/useFullscreen';
 import { useGamepadUI } from './hooks/useGamepadUI';
 import { auth } from './firebase/config';
+import { subscribeCloudCatalogOverrides } from './firebase/catalogCloud';
+import {
+  fetchOwnModerationStatus,
+  formatBanRemainingArabic,
+  isBanCurrentlyActive,
+  type ModerationRecord,
+} from './firebase/moderation';
 import {
   completePendingAuthRedirect,
   flushPendingCloudSave,
@@ -66,17 +75,25 @@ import {
   type SquadInviteRecord,
   type SquadState,
 } from './firebase/squad';
+import { createSoccerRoom, fetchSoccerRoomById, joinSoccerRoomById } from './firebase/soccerOnline';
 import {
   isSenderInviteMuted,
   loadBlockedUids,
   loadLocalFriendRequests,
   loadSocialPrefs,
   muteSenderInvitesFor5Min,
+  respondToFriendRequestCloud,
   saveBlockedUids,
   saveLocalFriendRequests,
   saveSocialPrefs,
+  sendFriendRequestCloud,
+  setMyPresence,
   shouldPlaySquadEmote,
+  subscribeToAcceptedOutgoingFriendRequests,
+  subscribeToIncomingFriendRequests,
+  subscribeToPresenceMap,
   type FriendRequestRecord,
+  type PlayerPresenceRecord,
   type SocialPreferences,
 } from './firebase/social';
 import {
@@ -111,7 +128,10 @@ import {
   clamp,
   convertGemsToCoins,
   countClaimableRewards,
+  EMOTES,
   equipShopItem,
+  HATS,
+  KARTS,
   MISSION_POOL,
   PLAYABLE_MODES,
   purchaseShopItem,
@@ -119,6 +139,9 @@ import {
   replaceDailyChallenge,
   sanitizeSaveData,
   shouldFlushPendingCloudSync,
+  SKINS,
+  TRAILS,
+  WEAPON_SKINS,
   type GameMode,
   type PlayerSaveData,
   type ShopCategory,
@@ -170,6 +193,7 @@ function BeanArenaApp() {
   pausedRef.current = paused;
 
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
+  const [activeBan, setActiveBan] = useState<ModerationRecord | null>(null);
   const activeModalRef = useRef<ActiveModal>(null);
   activeModalRef.current = activeModal;
 
@@ -219,6 +243,8 @@ function BeanArenaApp() {
   const [friendRequests, setFriendRequests] = useState<FriendRequestRecord[]>(() =>
     loadLocalFriendRequests()
   );
+  const [presenceMap, setPresenceMap] = useState<Record<string, PlayerPresenceRecord>>({});
+  const [inspectedPlayer, setInspectedPlayer] = useState<InspectedPlayerTarget | null>(null);
   const [socialPrefs, setSocialPrefs] = useState<SocialPreferences>(() => loadSocialPrefs());
   const [dismissedInviteIds, setDismissedInviteIds] = useState<string[]>([]);
   const [advancedGraphics, setAdvancedGraphics] = useState<AdvancedGraphicsConfig>(() =>
@@ -227,6 +253,7 @@ function BeanArenaApp() {
   const [squadInvites, setSquadInvites] = useState<SquadInviteRecord[]>([]);
   const lastSeenEmoteKeyRef = useRef<string | null>(null);
   const lastSeenLaunchIdRef = useRef<string | null>(null);
+  const squadCosmeticSyncTimerRef = useRef<number | null>(null);
   const [portraitHintDismissed, setPortraitHintDismissed] = useState(false);
   const [isMobilePortrait, setIsMobilePortrait] = useState(false);
   const [loadingState, setLoadingState] = useState<{
@@ -407,7 +434,7 @@ function BeanArenaApp() {
       setConnectedPadCount(count);
       if (count >= 2 && prev < 2 && modeRef.current === 'LOBBY') {
         setSoccerMatchType((cur) => (cur === 'online' ? cur : 'local2p'));
-        showBanner('🎮 تم اكتشاف يدي تحكم — وضع لاعبين جاهز!');
+        showBanner('تم اكتشاف يدي تحكم — وضع لاعبين جاهز!');
       } else if (count < 2 && prev >= 2 && modeRef.current === 'LOBBY') {
         setSoccerMatchType((cur) => (cur === 'local2p' ? 'solo' : cur));
       }
@@ -512,10 +539,43 @@ function BeanArenaApp() {
   const handleLaunchModeFromPicker = useCallback(
     (targetMode: PlayableMode) => {
       setSelectedMode(targetMode);
+      const currentUser = userRef.current;
+      const sq = squadRef.current;
       const isSquadHostOnline =
-        squadRef.current.isOnline &&
-        squadRef.current.hostUid === (userRef.current?.uid ?? 'local_player') &&
-        userRef.current?.emailVerified;
+        sq.isOnline &&
+        sq.hostUid === (currentUser?.uid ?? 'local_player') &&
+        Boolean(currentUser?.emailVerified);
+      const humanMembers = sq.members.filter((m) => !m.isBot);
+      const allHumansReady = humanMembers.length >= 2 && humanMembers.every((m) => m.ready);
+
+      // 1-click auto-launch online 1v1 soccer when squad has >=2 ready humans (no room codes!)
+      if (targetMode === 'HEADBALL' && isSquadHostOnline && allHumansReady && navigator.onLine) {
+        setActiveModal(null);
+        showBanner('جارٍ إنشاء مباراة 1 ضد 1 للفريق...');
+        void createSoccerRoom(saveRef.current, 'private')
+          .then(async (room) => {
+            const sent = await broadcastSquadLaunch(sq.squadId, {
+              mode: 'HEADBALL',
+              arena: saveRef.current.soccerArena ?? 'classic',
+              matchType: 'online',
+              roomId: room.roomId,
+            });
+            if (sent) lastSeenLaunchIdRef.current = sent.launchId;
+            startMode('HEADBALL', {
+              matchType: 'online',
+              onlineRoomId: room.roomId,
+              isHost: true,
+              roomCode: room.code,
+              arena: room.arena,
+            });
+          })
+          .catch(() => {
+            showBanner('تعذّر إنشاء مباراة 1 ضد 1 الآن — تم فتح نافذة الأونلاين.');
+            setActiveModal('online_soccer');
+          });
+        return;
+      }
+
       if (targetMode === 'HEADBALL' && soccerMatchTypeRef.current === 'online') {
         sfx.click();
         setActiveModal('online_soccer');
@@ -523,17 +583,27 @@ function BeanArenaApp() {
       }
       setActiveModal(null);
       if (isSquadHostOnline) {
-        void broadcastSquadLaunch(squadRef.current.squadId, {
+        void broadcastSquadLaunch(sq.squadId, {
           mode: targetMode,
           arena: saveRef.current.soccerArena ?? 'classic',
           matchType: soccerMatchTypeRef.current === 'online' ? 'online' : 'solo',
         }).then((sent) => {
           if (sent) lastSeenLaunchIdRef.current = sent.launchId;
         });
+      } else if (sq.isOnline && sq.members.some((m) => !m.isBot && m.uid !== sq.hostUid && m.uid === currentUser?.uid)) {
+        void leaveOnlineSquad(sq).catch(() => {});
+        const solo = createInitialSquad({
+          uid: currentUser?.uid ?? 'local_player',
+          displayName: saveRef.current.displayName,
+          sk: saveRef.current.sk,
+          hat: saveRef.current.hat,
+        });
+        setSquad(solo);
+        saveLocalSquad(solo);
       }
       startMode(targetMode);
     },
-    [startMode]
+    [startMode, showBanner]
   );
 
   const handleLaunchOnlineSoccer = useCallback(
@@ -771,6 +841,16 @@ function BeanArenaApp() {
       if (!changed) return prev;
       const next: SquadState = { ...prev, hostUid: nextHost, members: updatedMembers };
       saveLocalSquad(next);
+      // Sync skin/hat/name updates to online squad so teammates see changes immediately
+      if (next.isOnline && userRef.current?.emailVerified && navigator.onLine) {
+        if (squadCosmeticSyncTimerRef.current !== null) {
+          window.clearTimeout(squadCosmeticSyncTimerRef.current);
+        }
+        squadCosmeticSyncTimerRef.current = window.setTimeout(() => {
+          squadCosmeticSyncTimerRef.current = null;
+          void syncOnlineSquadDocument(squadRef.current).catch(() => {});
+        }, 420);
+      }
       return next;
     });
   }, [selfUid, save.displayName, save.sk, save.hat]);
@@ -780,11 +860,43 @@ function BeanArenaApp() {
     engineRef.current?.setSquadMembers(displayList);
   }, [squad, selfUid, activeLobbyEmoteIdx, sceneReadyMode, mode]);
 
-  // Firestore real-time Squad & Invites sync when signed in & online (with emote dedupe & instant launch)
+  // Firestore real-time Squad, Invites, Friend Requests & Presence sync
   useEffect(() => {
     if (!user || !isOnline || !user.emailVerified) return;
     const unsubInv = subscribeToSquadInvites(user.uid, (list) => {
       setSquadInvites(list);
+    });
+    const unsubReq = subscribeToIncomingFriendRequests(user.uid, (list) => {
+      setFriendRequests(list);
+      saveLocalFriendRequests(list);
+    });
+    const unsubAccepted = subscribeToAcceptedOutgoingFriendRequests(user.uid, (acceptedList) => {
+      setFriends((prev) => {
+        let changed = false;
+        const next = [...prev];
+        for (const req of acceptedList) {
+          const targetUid = req.toUid || '';
+          if (!targetUid || next.some((f) => f.uid === targetUid)) continue;
+          next.unshift({
+            uid: targetUid,
+            displayName: req.toName || 'صديق',
+            sk: req.toSk ?? 0,
+            hat: req.toHat ?? 0,
+            xp: 0,
+            status: 'online',
+          });
+          changed = true;
+        }
+        if (changed) {
+          const trimmed = next.slice(0, 40);
+          saveLocalFriends(trimmed);
+          return trimmed;
+        }
+        return prev;
+      });
+    });
+    const unsubPresence = subscribeToPresenceMap((map) => {
+      setPresenceMap(map);
     });
     const unsubSq = squad.isOnline
       ? subscribeToSquad(squad.squadId, (remote) => {
@@ -817,24 +929,128 @@ function BeanArenaApp() {
             lastSeenLaunchIdRef.current = pl.launchId;
             setActiveModal(null);
             showBanner('انطلق قائد الفريق — جارٍ الدخول للمباراة!');
-            startMode(
-              pl.mode,
-              pl.mode === 'HEADBALL'
-                ? {
-                    matchType: pl.matchType,
-                    onlineRoomId: pl.roomId,
-                    arena: pl.arena === 'auto' ? 'classic' : pl.arena,
+            if (pl.mode === 'HEADBALL' && pl.matchType === 'online' && pl.roomId) {
+              const targetRoomId = pl.roomId;
+              void fetchSoccerRoomById(targetRoomId)
+                .then(async (room) => {
+                  if (room && room.status === 'waiting' && !room.guestUid) {
+                    await joinSoccerRoomById(room, saveRef.current);
                   }
-                : undefined
-            );
+                  startMode('HEADBALL', {
+                    matchType: 'online',
+                    onlineRoomId: targetRoomId,
+                    isHost: false,
+                    roomCode: room?.code,
+                    arena: pl.arena === 'auto' ? 'classic' : pl.arena,
+                  });
+                })
+                .catch(() => {
+                  showBanner('تعذر الانضمام لمباراة الفريق تلقائياً.');
+                });
+            } else {
+              startMode(
+                pl.mode,
+                pl.mode === 'HEADBALL'
+                  ? {
+                      matchType: pl.matchType,
+                      onlineRoomId: pl.roomId,
+                      isHost: pl.matchType === 'online' ? false : undefined,
+                      arena: pl.arena === 'auto' ? 'classic' : pl.arena,
+                    }
+                  : undefined
+              );
+            }
           }
+        }, () => {
+          const solo = createInitialSquad({
+            uid: user.uid,
+            displayName: saveRef.current.displayName,
+            sk: saveRef.current.sk,
+            hat: saveRef.current.hat,
+          });
+          setSquad(solo);
+          saveLocalSquad(solo);
         })
       : () => {};
     return () => {
       unsubInv();
+      unsubReq();
+      unsubAccepted();
+      unsubPresence();
       unsubSq();
     };
   }, [user, isOnline, squad.isOnline, squad.squadId, showBanner, startMode]);
+
+  // Real online presence heartbeat (on mode/squad changes, every 45s, and offline/leave squad on pagehide/beforeunload)
+  useEffect(() => {
+    if (!user || !isOnline || !user.emailVerified) return;
+    const status =
+      mode !== 'LOBBY' ? 'in_match' : squad.isOnline && squad.members.length > 1 ? 'in_squad' : 'online';
+    const send = () => {
+      void setMyPresence({
+        status,
+        mode,
+        squadId: squad.isOnline ? squad.squadId : '',
+      });
+    };
+    send();
+    const timer = window.setInterval(send, 45_000);
+    const cleanupOnExit = () => {
+      void setMyPresence({ status: 'offline', mode: 'LOBBY', squadId: '' });
+      if (squadRef.current.isOnline && squadRef.current.members.length > 1) {
+        void leaveOnlineSquad(squadRef.current).catch(() => {});
+      }
+    };
+    window.addEventListener('pagehide', cleanupOnExit);
+    window.addEventListener('beforeunload', cleanupOnExit);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('pagehide', cleanupOnExit);
+      window.removeEventListener('beforeunload', cleanupOnExit);
+    };
+  }, [user, isOnline, mode, squad.isOnline, squad.squadId, squad.members.length]);
+
+  // Prune human squadmates who went offline or entered a separate solo match while we wait in Lobby
+  useEffect(() => {
+    if (!user || !isOnline || mode !== 'LOBBY' || !squad.isOnline || squad.hostUid !== user.uid) return;
+    const others = squad.members.filter((m) => !m.isBot && m.uid !== user.uid);
+    if (others.length === 0) return;
+    const now = Date.now();
+    const stale = others.filter((m) => {
+      const pres = presenceMap[m.uid];
+      if (!pres) return false;
+      const isStale = pres.updatedAtMs > 0 && now - pres.updatedAtMs > 120_000;
+      const leftSquad =
+        pres.status === 'offline' ||
+        (pres.status === 'in_match' && pres.squadId !== squad.squadId) ||
+        (pres.status === 'online' && pres.squadId && pres.squadId !== squad.squadId);
+      return isStale || leftSquad;
+    });
+    if (stale.length === 0) return;
+    const staleIds = new Set(stale.map((s) => s.uid));
+    setSquad((prev) => {
+      const nextMembers = prev.members.filter((m) => !staleIds.has(m.uid));
+      if (nextMembers.length === prev.members.length) return prev;
+      const next = { ...prev, members: nextMembers };
+      saveLocalSquad(next);
+      return next;
+    });
+  }, [user, isOnline, mode, squad.isOnline, squad.hostUid, squad.squadId, squad.members, presenceMap]);
+
+  // Merge live presence status into friends list display
+  const friendsWithPresence = React.useMemo(() => {
+    return friends.map((f) => {
+      const pres = presenceMap[f.uid];
+      if (!pres) return f;
+      const mappedStatus: FriendRecord['status'] =
+        pres.status === 'in_match'
+          ? 'in_match'
+          : pres.status === 'online' || pres.status === 'in_squad'
+            ? 'online'
+            : 'offline';
+      return { ...f, status: mappedStatus };
+    });
+  }, [friends, presenceMap]);
 
   const commitSquad = useCallback((next: SquadState, syncCloud = false) => {
     setSquad(next);
@@ -889,15 +1105,39 @@ function BeanArenaApp() {
   const handleAddFriend = useCallback(
     (friend: FriendRecord) => {
       sfx.click();
+      if (userRef.current?.emailVerified && navigator.onLine && !friend.isLocalBot) {
+        void sendFriendRequestCloud({
+          toUid: friend.uid,
+          toName: friend.displayName,
+          toSk: friend.sk,
+          toHat: friend.hat,
+          fromName: saveRef.current.displayName,
+          fromSk: saveRef.current.sk,
+          fromHat: saveRef.current.hat,
+          fromLevel: Math.max(1, Math.floor((saveRef.current.xp || 0) / 100) + 1),
+          fromNumericUid: selfNumericUid,
+        })
+          .then((res) => {
+            if (res.alreadyPending) {
+              showBanner(`طلب الصداقة مُرسل مسبقاً إلى ${friend.displayName}.`);
+            } else if (res.ok) {
+              showBanner(`تم إرسال طلب صداقة إلى ${friend.displayName}!`);
+            } else {
+              showBanner('تعذّر إرسال طلب الصداقة الآن.');
+            }
+          })
+          .catch(() => showBanner('تعذّر إرسال طلب الصداقة الآن.'));
+        return;
+      }
       setFriends((prev) => {
         if (prev.some((f) => f.uid === friend.uid)) return prev;
         const next = [friend, ...prev].slice(0, 40);
         saveLocalFriends(next);
         return next;
       });
-      showBanner(`تمت إضافة ${friend.displayName} للأصدقاء!`);
+      showBanner(`تمت إضافة ${friend.displayName} محلياً.`);
     },
-    [showBanner]
+    [showBanner, selfNumericUid]
   );
 
   const handleInviteFriend = useCallback(
@@ -989,18 +1229,30 @@ function BeanArenaApp() {
         saveLocalFriendRequests(next);
         return next;
       });
+      if (userRef.current?.emailVerified && navigator.onLine) {
+        void respondToFriendRequestCloud(req, accept).catch(() => {});
+      }
       if (accept) {
-        handleAddFriend({
-          uid: req.fromUid,
-          displayName: req.fromName,
-          sk: req.fromSk,
-          hat: 0,
-          xp: Math.max(0, (req.fromLevel - 1) * 100),
-          status: 'online',
+        setFriends((prev) => {
+          if (prev.some((f) => f.uid === req.fromUid)) return prev;
+          const next: FriendRecord[] = [
+            {
+              uid: req.fromUid,
+              displayName: req.fromName,
+              sk: req.fromSk,
+              hat: req.fromHat ?? 0,
+              xp: Math.max(0, (req.fromLevel - 1) * 100),
+              status: 'online' as const,
+            },
+            ...prev,
+          ].slice(0, 40);
+          saveLocalFriends(next);
+          return next;
         });
+        showBanner(`أصبحت صديقاً مع ${req.fromName}!`);
       }
     },
-    [handleAddFriend, handleUpdateSocialPrefs]
+    [handleUpdateSocialPrefs, showBanner]
   );
 
   const handleChangeAdvancedGraphics = useCallback((next: AdvancedGraphicsConfig) => {
@@ -1121,7 +1373,7 @@ function BeanArenaApp() {
           return applied.data;
         });
         if (payload.mode === 'HEADBALL' && payload.won && nextSoccerStreak >= 3) {
-          showBanner(`🔥 سلسلة انتصارات ×${nextSoccerStreak}! +50% عملات!`);
+          showBanner(`سلسلة انتصارات ×${nextSoccerStreak}! +50% عملات!`);
         }
         setMatchResult({ ...payload, ...outcome });
       },
@@ -1151,6 +1403,38 @@ function BeanArenaApp() {
     engine.setMinimapCanvas(minimapRef.current);
     engine.setDevRoomApiListener(setDevRoomApi);
     engineRef.current = engine;
+    void hydrateCustomGlbSkins();
+
+    // Expose clean helper bridge for scripting/testing
+    const w = window as unknown as {
+      __heroArena?: {
+        setLobbyCharacter: (glbUrl: string, slotIndex?: number) => Promise<void>;
+        setPlayerStats: (name: string, level: number, gems: number, coins: number) => void;
+        setSquadCount: (count: number) => void;
+        updateProfileUI?: (data: Record<string, unknown>) => void;
+      };
+      updateProfileUI?: (data: Record<string, unknown>) => void;
+    };
+    w.__heroArena = {
+      setLobbyCharacter: async (glbUrl: string, slotIndex = 0) => {
+        await engine.setLobbyCharacter(glbUrl, slotIndex);
+      },
+      setPlayerStats: (name: string, level: number, gems: number, coins: number) => {
+        syncSave((prev) => ({
+          ...prev,
+          displayName: name || prev.displayName,
+          xp: Math.max(0, (Math.max(1, Math.round(level)) - 1) * 100),
+          gems: Math.max(0, Math.round(gems)),
+          coins: Math.max(0, Math.round(coins)),
+        }));
+      },
+      setSquadCount: (count: number) => {
+        engine.setSquadCount(Math.max(1, Math.min(4, Math.round(count))));
+      },
+      updateProfileUI: (data: Record<string, unknown>) => {
+        w.updateProfileUI?.(data);
+      },
+    };
 
     // Optional ?autostart=1 or ?mode=HEADBALL|LONEWOLF|RACING or ?dev=1
     const params = new URLSearchParams(window.location.search);
@@ -1248,13 +1532,53 @@ function BeanArenaApp() {
           if (daily.dailyBonus > 0) {
             showBanner(`مكافأة الدخول اليومي +${daily.dailyBonus} عملة!`);
           }
+          // Check moderation ban & remote account wipe requests
+          const mod = await fetchOwnModerationStatus(nextUser.uid);
+          if (isBanCurrentlyActive(mod)) {
+            setActiveBan(mod);
+          } else {
+            setActiveBan(null);
+          }
+          const wipeTs = mod?.wipeRequestedAtMs ?? 0;
+          if (wipeTs > 0) {
+            const wipeKey = `ba6_last_wipe_ms_${nextUser.uid}`;
+            const lastApplied = Number(window.localStorage.getItem(wipeKey) || '0');
+            if (wipeTs > lastApplied) {
+              window.localStorage.setItem(wipeKey, String(wipeTs));
+              const wiped = {
+                ...daily.data,
+                coins: 0,
+                gems: 0,
+                xp: 0,
+                sk: 0,
+                hat: 0,
+                tr: 0,
+                kt: 0,
+                wp: 0,
+                own: ['sk0', 'hat0', 'tr0', 'kt0', 'wp0'],
+                soccerStreak: 0,
+              };
+              saveRef.current = wiped;
+              setSave(wiped);
+              persistLocalSave(wiped);
+              void saveCloudProfile(nextUser.uid, wiped).catch(() => {});
+              engineRef.current?.notifySaveChanged(wiped);
+              showBanner('تم تنفيذ إعادة ضبط الحساب بطلب من الإدارة.');
+            }
+          }
         } catch (err) {
           markCloudSyncPending(true);
           console.error('Cloud profile load failed:', err);
         }
+      } else {
+        setActiveBan(null);
       }
     });
-    return () => unsub();
+    const unsubCatalog = subscribeCloudCatalogOverrides();
+    return () => {
+      unsub();
+      unsubCatalog();
+    };
   }, [showBanner]);
 
   // Network connectivity listener & auto-flush pending cloud saves on reconnect
@@ -1377,9 +1701,11 @@ function BeanArenaApp() {
         activeModal === 'settings' ||
         activeModal === 'profile' ||
         activeModal === 'online_soccer';
+      sfx.setLobbyBgmDucked(activeModal !== null);
       engineRef.current?.setVaultOpen(isVault);
       engineRef.current?.setLobbySuspended(isStaticModal);
     } else {
+      sfx.setLobbyBgmDucked(false);
       engineRef.current?.setLobbySuspended(false);
     }
   }, [activeModal, mode]);
@@ -1451,7 +1777,7 @@ function BeanArenaApp() {
       if (!engine) return;
       engine.input.keys[code] = down;
 
-      if (code === 'Space' || code === 'KeyW' || code === 'ArrowUp') {
+      if (code === 'Space' || (modeRef.current !== 'LONEWOLF' && (code === 'KeyW' || code === 'ArrowUp'))) {
         engine.input.held.A = down;
       }
       if (code === 'KeyJ' || code === 'KeyF') {
@@ -1468,6 +1794,10 @@ function BeanArenaApp() {
       }
       if (code === 'ShiftLeft' || code === 'ShiftRight') {
         engine.input.held.dash = down;
+        engine.input.held.sprint = down;
+      }
+      if (code === 'KeyC' || code === 'ControlLeft') {
+        engine.input.held.crouch = down;
       }
       if (code === 'ArrowLeft' || code === 'KeyA') {
         engine.input.held.L = down;
@@ -1582,6 +1912,9 @@ function BeanArenaApp() {
         if ((e.code === 'KeyQ' || e.code === 'KeyK') && !e.repeat) {
           engineRef.current.input.justPressed.toggleAds = true;
         }
+        if (e.code === 'KeyV' && !e.repeat) {
+          engineRef.current.input.justPressed.deployGlooWall = true;
+        }
       }
 
       mapActionKey(e.code, true);
@@ -1620,7 +1953,10 @@ function BeanArenaApp() {
       }
 
       if (modeRef.current === 'LONEWOLF' && !pausedRef.current && !matchResultRef.current) {
-        if (document.pointerLockElement !== e.target) {
+        const isTouchLike =
+          typeof window !== 'undefined' &&
+          (window.matchMedia?.('(pointer: coarse)').matches || navigator.maxTouchPoints > 0);
+        if (!isTouchLike && document.pointerLockElement !== e.target) {
           try {
             (e.target as HTMLElement).requestPointerLock?.();
           } catch {
@@ -1803,7 +2139,7 @@ function BeanArenaApp() {
       sfx.click();
       syncSave(() => res.data);
       const nextMission = MISSION_POOL[res.newMissionIndex];
-      showBanner(`🔄 تحدٍ جديد: ${nextMission?.n || ''} (متبقي ${res.refreshesLeft}/3)`);
+      showBanner(`تحدٍ جديد: ${nextMission?.n || ''} (متبقي ${res.refreshesLeft}/3)`);
     } else {
       showBanner('انتهت التبديلات السريعة لهذا اليوم (3/3)');
     }
@@ -1827,16 +2163,16 @@ function BeanArenaApp() {
       if (res.coinsAdded > 0) parts.push(`+${res.coinsAdded} عملة`);
       if (res.gemsAdded > 0) parts.push(`+${res.gemsAdded} جوهرة`);
       if (res.xpAdded > 0) parts.push(`+${res.xpAdded} XP`);
-      showBanner(`⚡ تم استلام الكل (${parts.join(' · ')})`);
+      showBanner(`تم استلام الكل (${parts.join(' · ')})`);
     }
   };
 
   const claimableCount = countClaimableRewards(save);
 
   return (
-    <div dir="rtl" className={`relative w-full h-full overflow-hidden ${shaking ? 'anim-shake' : ''}`}>
+    <div dir="rtl" className={`relative w-full h-full overflow-hidden bg-[#070c18] ${shaking ? 'anim-shake' : ''}`}>
       {/* Isolated WebGL Mount Sibling (never re-rendered on React HUD state updates) */}
-      <div ref={canvasMountRef} className="fixed inset-0 z-0" />
+      <div ref={canvasMountRef} className="fixed inset-0 z-0 bg-[#070c18]" />
 
       {/* Top Currency, Level & Utility Bar */}
       <TopBar
@@ -1895,9 +2231,12 @@ function BeanArenaApp() {
           }}
           onUnlockAllLocalSession={() => {
             const allKeys: string[] = [];
-            for (let i = 0; i < 30; i++) {
-              allKeys.push(`sk${i}`, `em${i}`, `hat${i}`, `tr${i}`, `kt${i}`, `wp${i}`);
-            }
+            for (let i = 0; i < SKINS.length; i++) allKeys.push(`sk${i}`);
+            for (let i = 0; i < EMOTES.length; i++) allKeys.push(`em${i}`);
+            for (let i = 0; i < HATS.length; i++) allKeys.push(`hat${i}`);
+            for (let i = 0; i < TRAILS.length; i++) allKeys.push(`tr${i}`);
+            for (let i = 0; i < KARTS.length; i++) allKeys.push(`kt${i}`);
+            for (let i = 0; i < WEAPON_SKINS.length; i++) allKeys.push(`wp${i}`);
             setSave((prev) => {
               const merged = [...new Set([...prev.own, ...allKeys])];
               const next = sanitizeSaveData({ ...prev, own: merged }, prev.displayName);
@@ -1921,6 +2260,7 @@ function BeanArenaApp() {
             claimableCount={claimableCount}
             squadMembers={buildSquadDisplayList(squad, selfUid, activeLobbyEmoteIdx)}
             invitesCount={squadInvites.length + friendRequests.length}
+            controllerActive={Boolean(gamepadInfo?.connected)}
             onPlay={handleLobbyPlay}
             onOpenShop={() => {
               sfx.click();
@@ -2013,6 +2353,7 @@ function BeanArenaApp() {
           mode={mode}
           input={engineRef.current.input}
           hud={hud}
+          controllerActive={Boolean(gamepadInfo?.connected)}
           onToggleClashShop={handleToggleClashShop}
           onOpenEmoteWheel={handleOpenEmoteWheel}
         />
@@ -2045,8 +2386,8 @@ function BeanArenaApp() {
             }}
             className="anim-pop pointer-events-auto flex items-center gap-2.5 rounded-2xl border-2 border-[#4ade80] bg-[#0a291f]/95 px-3.5 py-2 text-right shadow-[0_6px_0_#04150f,0_14px_28px_rgba(0,0,0,0.55)] hover:brightness-110 active:translate-y-0.5 cursor-pointer"
           >
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-[#4ade80] text-sm font-black text-[#052e16]">
-              ⚡
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-[#4ade80] text-[#052e16]">
+              <Zap className="w-4 h-4 fill-current" />
             </span>
             <div className="min-w-0">
               <div className="text-[11px] sm:text-xs font-black text-[#86efac] whitespace-nowrap">
@@ -2125,11 +2466,37 @@ function BeanArenaApp() {
       <PlayerCardModal
         open={activeModal === 'profile'}
         save={save}
+        myUid={selfUid}
+        inspectedPlayer={inspectedPlayer}
+        isFriend={Boolean(inspectedPlayer && friends.some((f) => f.uid === inspectedPlayer.uid))}
         onUpdateName={(displayName) => {
           syncSave((prev) => ({ ...prev, displayName }));
           showBanner('تم تحديث اسم البطل!');
         }}
-        onClose={() => setActiveModal(null)}
+        onSendFriendRequest={(target) =>
+          handleAddFriend({
+            uid: target.uid,
+            displayName: target.displayName,
+            sk: target.sk,
+            hat: target.hat,
+            xp: target.xp,
+            status: 'online',
+          })
+        }
+        onInvitePlayer={(target) =>
+          handleInviteFriend({
+            uid: target.uid,
+            displayName: target.displayName,
+            sk: target.sk,
+            hat: target.hat,
+            xp: target.xp,
+            status: 'online',
+          })
+        }
+        onClose={() => {
+          setInspectedPlayer(null);
+          setActiveModal(null);
+        }}
       />
 
       <MissionsModal
@@ -2147,6 +2514,10 @@ function BeanArenaApp() {
         user={user}
         localSave={save}
         onGoogleSignIn={() => void handleGoogleSignIn()}
+        onInspectPlayer={(target) => {
+          setInspectedPlayer(target);
+          setActiveModal('profile');
+        }}
         onClose={() => setActiveModal(null)}
       />
 
@@ -2252,10 +2623,11 @@ function BeanArenaApp() {
         selfSk={save.sk}
         isOnlineSignedIn={Boolean(user && isOnline)}
         squad={squad}
-        friends={friends}
+        friends={friendsWithPresence}
         blockedUids={blockedUids}
         friendRequests={friendRequests}
         squadInvites={squadInvites}
+        presenceMap={presenceMap}
         socialPrefs={socialPrefs}
         onUpdateSocialPrefs={handleUpdateSocialPrefs}
         onClose={() => setActiveModal(null)}
@@ -2264,6 +2636,10 @@ function BeanArenaApp() {
         onToggleReady={handleToggleSquadReady}
         onLeaveSquad={handleLeaveSquad}
         onAddFriend={handleAddFriend}
+        onInspectPlayer={(target) => {
+          setInspectedPlayer(target);
+          setActiveModal('profile');
+        }}
         onToggleBlockFriend={handleToggleBlockFriend}
         onInviteFriend={handleInviteFriend}
         onRespondFriendRequest={(req, accept) => handleRespondFriendRequest(req, accept, false)}
@@ -2374,7 +2750,7 @@ function BeanArenaApp() {
           onClick={() => void applyUpdate()}
           className="fixed left-1/2 top-14 z-40 -translate-x-1/2 flex items-center gap-2 rounded-full border-2 border-[#4ade80] bg-[#0b241d]/95 px-4 py-1.5 text-xs font-black text-[#86efac] shadow-2xl hover:brightness-110 cursor-pointer"
         >
-          <span>✨ تحديث جديد متاح — اضغط للتحديث الفوري</span>
+          <span>تحديث جديد متاح — اضغط للتحديث الفوري</span>
         </button>
       )}
 
@@ -2407,6 +2783,34 @@ function BeanArenaApp() {
         stageLabel={loadingState.stageLabel}
         isBoot={loadingState.isBoot}
       />
+
+      {activeBan && isBanCurrentlyActive(activeBan) && (
+        <div
+          dir="rtl"
+          role="alertdialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-[#030712]/96 backdrop-blur-xl p-4 text-center"
+        >
+          <div className="lg-glass-strong max-w-md w-full rounded-3xl border border-rose-500/50 p-6 space-y-3 shadow-2xl">
+            <h2 className="font-display text-2xl font-black text-rose-400">
+              تم تقييد الحساب
+            </h2>
+            <p className="text-sm font-bold text-slate-200 leading-relaxed">
+              {activeBan.reason || 'مخالفة قواعد الساحة واللعب النظيف'}
+            </p>
+            <div className="rounded-xl border border-white/10 bg-black/40 px-4 py-2 text-xs font-black text-amber-300 tabular-nums">
+              المدة المتبقية: {formatBanRemainingArabic(activeBan.bannedUntilMs)}
+            </div>
+            <button
+              type="button"
+              onClick={() => void signOutUser()}
+              className="w-full rounded-xl bg-rose-600 hover:bg-rose-500 py-2.5 text-sm font-extrabold text-white cursor-pointer"
+            >
+              تسجيل الخروج
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

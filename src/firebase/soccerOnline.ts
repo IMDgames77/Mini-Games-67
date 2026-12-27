@@ -2,6 +2,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocs,
   limit,
   onSnapshot,
@@ -306,13 +307,25 @@ export function subscribeSoccerRoom(
   );
 }
 
-const hostPushStateMap = new Map<string, { inFlight: boolean; pending: { state: OnlineSoccerStatePayload; status: 'playing' | 'finished' } | null }>();
+export async function fetchSoccerRoomById(roomId: string): Promise<OnlineSoccerRoom | null> {
+  if (!roomId || !auth.currentUser) return null;
+  try {
+    const snap = await getDoc(doc(db, 'soccerRooms', roomId));
+    if (!snap.exists()) return null;
+    return snap.data() as OnlineSoccerRoom;
+  } catch {
+    return null;
+  }
+}
+
+const hostPushStateMap = new Map<string, { inFlight: boolean; pending: { state: OnlineSoccerStatePayload; status: 'waiting' | 'playing' | 'finished' } | null }>();
 const guestPushInputMap = new Map<string, { inFlight: boolean; pending: OnlineGuestInputPayload | null }>();
 
 export async function pushHostRoomState(
   roomId: string,
   state: OnlineSoccerStatePayload,
-  status: 'playing' | 'finished' = 'playing'
+  status: 'waiting' | 'playing' | 'finished' = 'playing',
+  onError?: (err: unknown) => void
 ): Promise<void> {
   let slot = hostPushStateMap.get(roomId);
   if (!slot) {
@@ -324,7 +337,7 @@ export async function pushHostRoomState(
     return;
   }
   slot.inFlight = true;
-  let next: { state: OnlineSoccerStatePayload; status: 'playing' | 'finished' } | null = { state, status };
+  let next: { state: OnlineSoccerStatePayload; status: 'waiting' | 'playing' | 'finished' } | null = { state, status };
   try {
     while (next) {
       const cur = next;
@@ -335,8 +348,8 @@ export async function pushHostRoomState(
           status: cur.status,
           updatedAt: serverTimestamp(),
         });
-      } catch {
-        // Transient network drop shouldn't crash physics loop
+      } catch (err) {
+        onError?.(err);
       }
       next = slot.pending;
     }

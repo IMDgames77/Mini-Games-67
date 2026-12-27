@@ -22,14 +22,14 @@ const inFlightLoads = new Map<GameMode, Promise<ModeBuilder>>();
 export const MODE_REGISTRY: Record<GameMode, ModeRuntimeConfig> = {
   LOBBY: {
     id: 'LOBBY',
-    skyTop: 0x1b7be8,
-    skyHorizon: 0x9ce2ff,
-    shadowExtent: 32,
-    fogNear: 125,
-    hemIntensity: 0.68,
-    dirIntensity: 1.52,
-    rimIntensity: 0.44,
-    loadingStage: 'تجهيز الساحة الرئيسية والإضاءة...',
+    skyTop: 0x070b1e,
+    skyHorizon: 0x161936,
+    shadowExtent: 28,
+    fogNear: 90,
+    hemIntensity: 0.95,
+    dirIntensity: 1.25,
+    rimIntensity: 0.85,
+    loadingStage: 'تجهيز الساحة الليلية والإضاءة...',
     loadBuilder: async () => {
       const mod = await import('./lobby');
       return mod.buildLobbyMode;

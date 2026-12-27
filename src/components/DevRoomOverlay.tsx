@@ -10,8 +10,10 @@ import {
   Gamepad2,
   Layers,
   LogOut,
+  Palette,
   Play,
   RotateCcw,
+  ShieldAlert,
   Sliders,
   Smile,
   Sparkles,
@@ -21,6 +23,9 @@ import {
   Upload,
   Wrench,
 } from 'lucide-react';
+import { DevAccountsPanel } from './DevAccountsPanel';
+import { DevCatalogCustomizer } from './DevCatalogCustomizer';
+import { DevGlbSkinImporter } from './DevGlbSkinImporter';
 import {
   type ContentManifest,
   type GlbAuditSummary,
@@ -51,7 +56,7 @@ import {
 } from '../game/modes/types';
 import { APP_VERSION, type PlayableModeId, SKINS } from '../game/rules';
 
-type DevTab = 'scene' | 'assets' | 'anims' | 'sandbox' | 'pack' | 'console';
+type DevTab = 'scene' | 'assets' | 'catalog' | 'accounts' | 'anims' | 'sandbox' | 'pack' | 'console';
 
 interface DevRoomOverlayProps {
   api: DevRoomApi | null;
@@ -90,6 +95,7 @@ export const DevRoomOverlay: React.FC<DevRoomOverlayProps> = ({
 }) => {
   const [collapsed, setCollapsed] = useState(false);
   const [tab, setTab] = useState<DevTab>('scene');
+  const [studioOpen, setStudioOpen] = useState(false);
   const [stats, setStats] = useState<DevRoomStats | null>(null);
   const [lighting, setLighting] = useState<DevLightingPreset>('studio');
   const [wireframe, setWireframe] = useState(false);
@@ -266,6 +272,8 @@ export const DevRoomOverlay: React.FC<DevRoomOverlayProps> = ({
   const tabs: Array<{ id: DevTab; label: string; icon: React.ReactNode }> = [
     { id: 'scene', label: 'المشهد', icon: <Sun className="w-3.5 h-3.5" /> },
     { id: 'assets', label: 'GLB', icon: <Box className="w-3.5 h-3.5" /> },
+    { id: 'catalog', label: 'تخصيص الكتالوج', icon: <Palette className="w-3.5 h-3.5" /> },
+    { id: 'accounts', label: 'الحسابات والحظر', icon: <ShieldAlert className="w-3.5 h-3.5" /> },
     { id: 'anims', label: 'الحركات', icon: <Play className="w-3.5 h-3.5" /> },
     { id: 'sandbox', label: 'الفيزياء', icon: <Sliders className="w-3.5 h-3.5" /> },
     { id: 'pack', label: 'الحزم', icon: <FileArchive className="w-3.5 h-3.5" /> },
@@ -347,7 +355,12 @@ export const DevRoomOverlay: React.FC<DevRoomOverlayProps> = ({
                   <button
                     key={t.id}
                     type="button"
-                    onClick={() => setTab(t.id)}
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      setTab(t.id);
+                      if (t.id === 'catalog') setStudioOpen(true);
+                    }}
                     className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-black whitespace-nowrap cursor-pointer transition-colors ${
                       active
                         ? 'bg-[#0284c7] text-white'
@@ -616,6 +629,27 @@ export const DevRoomOverlay: React.FC<DevRoomOverlayProps> = ({
                       </div>
                     )}
                   </div>
+
+                  <DevGlbSkinImporter onNotify={onNotify} />
+                </div>
+              )}
+
+              {tab === 'catalog' && (
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#131e33] p-4">
+                  <div className="space-y-1 text-center sm:text-right">
+                    <div className="text-sm font-black text-white">استوديو تخصيص الكتالوج بملء الشاشة</div>
+                    <div className="text-[11px] font-bold text-slate-300">
+                      عدّل الأسماء، الأسعار، الندرة، المقاسات 3D ومجسمات GLB داخل مسودة مع زر حفظ صريح ومعاينة فورية.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setStudioOpen(true)}
+                    className="lg-cta-primary flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-extrabold whitespace-nowrap cursor-pointer shrink-0"
+                  >
+                    <Palette className="w-4 h-4" />
+                    <span>فتح الاستوديو الكامل</span>
+                  </button>
                 </div>
               )}
 
@@ -921,10 +955,21 @@ export const DevRoomOverlay: React.FC<DevRoomOverlayProps> = ({
                   </div>
                 </div>
               )}
+              {tab === 'accounts' && <DevAccountsPanel onNotify={onNotify} />}
             </div>
           </div>
         )}
       </div>
+
+      {studioOpen && (
+        <div className="pointer-events-auto">
+          <DevCatalogCustomizer
+            api={api}
+            onNotify={onNotify}
+            onClose={() => setStudioOpen(false)}
+          />
+        </div>
+      )}
     </div>
   );
 };

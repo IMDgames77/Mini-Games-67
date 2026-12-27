@@ -7,6 +7,16 @@ export interface ArenaColliderBox {
   hd: number;
 }
 
+export interface ArenaSlopeSurface {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  axis: 'x' | 'z';
+  yAtMin: number;
+  yAtMax: number;
+}
+
 export interface JumpPadDef {
   id: number;
   x: number;
@@ -146,7 +156,8 @@ export class SpatialColliderGrid {
             this.seenEpoch[idx] = ep;
 
             const c = this.boxes[idx];
-            if (pos.y > c.y + c.hh + 0.28 || pos.y + 1.55 < c.y - c.hh) continue;
+            // Allow smoothly stepping up onto low boxes/ledges/ramps without snagging horizontally
+            if (pos.y > c.y + c.hh + 0.28 || pos.y + 0.56 >= c.y + c.hh || pos.y + 1.55 < c.y - c.hh) continue;
 
             const nx = Math.max(c.x - c.hw, Math.min(pos.x, c.x + c.hw));
             const nz = Math.max(c.z - c.hd, Math.min(pos.z, c.z + c.hd));
@@ -418,7 +429,7 @@ export function computeKillstreakBonus(streak: number): KillstreakTierInfo {
       radar: true,
       overdrive: true,
       scoreMult: 1.5,
-      label: '⚡ طاقة خارقة! +50% سرعة',
+      label: 'طاقة خارقة! +50% سرعة',
     };
   }
   if (streak >= 3) {
@@ -426,7 +437,7 @@ export function computeKillstreakBonus(streak: number): KillstreakTierInfo {
       radar: true,
       overdrive: false,
       scoreMult: 1.25,
-      label: '📡 رادار كشف الأعداء مفعل!',
+      label: 'رادار كشف الأعداء مفعل!',
     };
   }
   return {
@@ -435,4 +446,45 @@ export function computeKillstreakBonus(streak: number): KillstreakTierInfo {
     scoreMult: 1,
     label: null,
   };
+}
+
+/**
+ * Pure walkable floor height query supporting flat elevated boxes (with stepOffset climbing)
+ * and smooth linear ramps/stairs.
+ */
+export function sampleWalkableGroundY(
+  x: number,
+  z: number,
+  curY: number,
+  boxes: ArenaColliderBox[],
+  slopes: ArenaSlopeSurface[] = [],
+  stepOffset = 0.62
+): number {
+  let bestY = 0;
+
+  for (let i = 0; i < slopes.length; i++) {
+    const s = slopes[i];
+    if (x < s.minX || x > s.maxX || z < s.minZ || z > s.maxZ) continue;
+    const span = s.axis === 'x' ? s.maxX - s.minX : s.maxZ - s.minZ;
+    if (span <= 1e-4) continue;
+    const t = Math.max(
+      0,
+      Math.min(1, s.axis === 'x' ? (x - s.minX) / span : (z - s.minZ) / span)
+    );
+    const sy = s.yAtMin + (s.yAtMax - s.yAtMin) * t;
+    if (sy <= curY + stepOffset + 0.35 && sy > bestY) {
+      bestY = sy;
+    }
+  }
+
+  for (let i = 0; i < boxes.length; i++) {
+    const b = boxes[i];
+    if (Math.abs(x - b.x) > b.hw + 0.08 || Math.abs(z - b.z) > b.hd + 0.08) continue;
+    const topY = b.y + b.hh;
+    if (topY <= curY + stepOffset && topY > bestY) {
+      bestY = topY;
+    }
+  }
+
+  return bestY;
 }

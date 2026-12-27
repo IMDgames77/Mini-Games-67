@@ -85,6 +85,7 @@ export class BeanArenaEngine {
   private hitstopTimer = 0;
   private frameId = 0;
   private disposed = false;
+  private contextLost = false;
   private appHidden = typeof document !== 'undefined' ? document.hidden : false;
   private lastTickMs = performance.now();
   private elapsedSec = 0;
@@ -120,6 +121,7 @@ export class BeanArenaEngine {
   private prevP2DLeft = false;
   private gameplayPadLocked = false;
   private switchGeneration = 0;
+  private isSwitchingScene = false;
   private onVisibilityChangeHandler: () => void;
   private onPageHideHandler: () => void;
   private onPageShowHandler: () => void;
@@ -196,12 +198,25 @@ export class BeanArenaEngine {
         callbacks.onTriggerHitstop(d);
       },
     };
-    this.isSoftwareGl = detectSoftwareWebGL();
-
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl,
+      antialias: true,
       powerPreference: 'high-performance',
     });
+    let detectedSoftGl = false;
+    try {
+      const gl = this.renderer.getContext();
+      if (gl && !gl.isContextLost()) {
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+        const gpu = String(gl.getParameter(param) ?? '');
+        detectedSoftGl = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+      }
+    } catch {
+      detectedSoftGl = false;
+    }
+    this.isSoftwareGl = detectedSoftGl;
+    // Software GL (SwiftShader/llvmpipe) emits empty VALIDATE_STATUS false / 1282 logs during program validation
+    this.renderer.debug.checkShaderErrors = !detectedSoftGl;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
@@ -218,9 +233,15 @@ export class BeanArenaEngine {
 
     this.camera = new THREE.PerspectiveCamera(60, 1, 0.1, 500);
 
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    pmrem.dispose();
+    try {
+      if (!this.isContextLostNow()) {
+        const pmrem = new THREE.PMREMGenerator(this.renderer);
+        this.envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+        pmrem.dispose();
+      }
+    } catch {
+      this.envMap = null;
+    }
 
     const handleResize = () => {
       if (this.disposed) return;
@@ -236,6 +257,29 @@ export class BeanArenaEngine {
 
     canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
+      this.contextLost = true;
+      window.dispatchEvent(new CustomEvent('arena:webgl-context-lost'));
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+      if (this.disposed) return;
+      this.contextLost = false;
+      try {
+        this.envMap?.dispose();
+        const pmremRestore = new THREE.PMREMGenerator(this.renderer);
+        this.envMap = pmremRestore.fromScene(new RoomEnvironment(), 0.04).texture;
+        pmremRestore.dispose();
+        const cfg = MODE_REGISTRY[this.mode];
+        this.renderer.setClearColor(cfg?.skyHorizon ?? 0x070c18, 1);
+        if (this.scene) {
+          this.scene.environment = this.envMap;
+        }
+        this.renderer.shadowMap.needsUpdate = true;
+      } catch {
+        this.renderer.setClearColor(0x070c18, 1);
+      }
+      window.dispatchEvent(new CustomEvent('arena:webgl-context-restored'));
+      this.lastTickMs = performance.now();
+      this.scheduleNextFrame();
     });
 
     this.onVisibilityChangeHandler = () => {
@@ -274,6 +318,15 @@ export class BeanArenaEngine {
       this.switchMode('LOBBY');
     }
     this.startLoop();
+  }
+
+  private isContextLostNow(): boolean {
+    if (this.contextLost) return true;
+    try {
+      return Boolean(this.renderer.getContext?.()?.isContextLost?.());
+    } catch {
+      return true;
+    }
   }
 
   private get isMobile(): boolean {
@@ -721,15 +774,20 @@ export class BeanArenaEngine {
           if (std.emissiveMap && !std.emissiveMap.userData?.shared) std.emissiveMap.dispose();
           if (std.bumpMap && !std.bumpMap.userData?.shared) std.bumpMap.dispose();
           if (std.roughnessMap && !std.roughnessMap.userData?.shared) std.roughnessMap.dispose();
+          if (std.normalMap && !std.normalMap.userData?.shared) std.normalMap.dispose();
+          if (std.metalnessMap && !std.metalnessMap.userData?.shared) std.metalnessMap.dispose();
+          if (std.aoMap && !std.aoMap.userData?.shared) std.aoMap.dispose();
           mat.dispose();
         });
       }
     });
     this.scene = null;
-    // Clear stale WebGL framebuffer so previous scene pixels never bleed behind loading/HUD transitions
-    this.renderer.setRenderTarget(null);
-    this.renderer.setClearColor(0x061b4d, 1);
-    this.renderer.clear(true, true, true);
+    // Clear stale WebGL framebuffer to deep obsidian so previous scene pixels or white never flash
+    if (!this.isContextLostNow()) {
+      this.renderer.setRenderTarget(null);
+      this.renderer.setClearColor(0x070c18, 1);
+      this.renderer.clear(true, true, true);
+    }
   }
 
   private buildSceneAndController(mode: GameMode, builder: ModeBuilder): THREE.Scene {
@@ -752,6 +810,9 @@ export class BeanArenaEngine {
 
     const sc = new THREE.Scene();
     sc.background = new THREE.Color(cfg.skyHorizon);
+    if (!this.contextLost) {
+      this.renderer.setClearColor(cfg.skyHorizon, 1);
+    }
     sc.fog = mode === 'LOBBY' ? null : new THREE.Fog(cfg.skyHorizon, cfg.fogNear, cfg.fogNear + (mode === 'RACING' ? 280 : 230));
     sc.environment = this.envMap;
     sc.environmentIntensity = mode === 'RACING' ? 0.52 : mode === 'LOBBY' ? 0.34 : mode === 'HEADBALL' ? 0.42 : 0.38;
@@ -857,24 +918,48 @@ export class BeanArenaEngine {
     sfx.stopEngine();
     sfx.stopSoccerAudio();
     sfx.stopEmoteTrack(0.05);
+    if (mode !== 'LOBBY') {
+      sfx.stopLobbyBgm(0.18);
+    } else {
+      sfx.startLobbyBgm();
+    }
     this.disposeScene();
 
     const cached = getCachedModeBuilder(mode);
     if (cached) {
-      const sc = this.buildSceneAndController(mode, cached);
-      if (!this.isSoftwareGl) {
-        this.renderer.compile(sc, this.camera);
+      try {
+        const sc = this.buildSceneAndController(mode, cached);
+        if (!this.isSoftwareGl && !this.isContextLostNow()) {
+          this.renderer.compile(sc, this.camera);
+        }
+      } catch {
+        const fallback = new THREE.Scene();
+        fallback.background = new THREE.Color(0x070c18);
+        this.scene = fallback;
+        if (!this.isContextLostNow()) {
+          this.renderer.setClearColor(0x070c18, 1);
+        }
       }
       return;
     }
 
-    void loadModeBuilder(mode).then((builder) => {
-      if (this.disposed || gen !== this.switchGeneration) return;
-      const sc = this.buildSceneAndController(mode, builder);
-      if (!this.isSoftwareGl) {
-        this.renderer.compile(sc, this.camera);
-      }
-    });
+    void loadModeBuilder(mode)
+      .then((builder) => {
+        if (this.disposed || gen !== this.switchGeneration) return;
+        const sc = this.buildSceneAndController(mode, builder);
+        if (!this.isSoftwareGl && !this.isContextLostNow()) {
+          this.renderer.compile(sc, this.camera);
+        }
+      })
+      .catch(() => {
+        if (this.disposed || gen !== this.switchGeneration) return;
+        const fallback = new THREE.Scene();
+        fallback.background = new THREE.Color(0x070c18);
+        this.scene = fallback;
+        if (!this.isContextLostNow()) {
+          this.renderer.setClearColor(0x070c18, 1);
+        }
+      });
   }
 
   async switchModeAsync(
@@ -882,6 +967,7 @@ export class BeanArenaEngine {
     onProgress?: (pct: number, stage: string) => void
   ): Promise<boolean> {
     const gen = ++this.switchGeneration;
+    this.isSwitchingScene = true;
     const yieldFrame = () =>
       new Promise<void>((resolve) => {
         let settled = false;
@@ -894,48 +980,74 @@ export class BeanArenaEngine {
         window.setTimeout(done, 48);
       });
 
-    onProgress?.(14, 'تحرير موارد الساحة السابقة...');
-    await yieldFrame();
-    if (this.disposed || gen !== this.switchGeneration) return false;
-    sfx.stopEngine();
-    sfx.stopSoccerAudio();
-    this.disposeScene();
-    await yieldFrame();
-    if (this.disposed || gen !== this.switchGeneration) return false;
-
-    onProgress?.(44, 'تحميل وحدة اللعب والموارد...');
-    const builder = await loadModeBuilder(mode);
-    if (this.disposed || gen !== this.switchGeneration) return false;
-
-    onProgress?.(68, MODE_REGISTRY[mode].loadingStage);
-    const sc = this.buildSceneAndController(mode, builder);
-    await yieldFrame();
-    if (this.disposed || gen !== this.switchGeneration) return false;
-
-    onProgress?.(88, 'مزامنة المظللات والرسوميات...');
-    if (!this.isSoftwareGl) {
-      const r = this.renderer as THREE.WebGLRenderer & {
-        compileAsync?: (scene: THREE.Scene, camera: THREE.Camera) => Promise<THREE.Object3D>;
-      };
-      if (typeof r.compileAsync === 'function') {
-        await Promise.race([
-          r.compileAsync(sc, this.camera).catch(() => {}),
-          new Promise<void>((resolve) => window.setTimeout(resolve, 500)),
-        ]);
+    try {
+      onProgress?.(14, 'تحرير موارد الساحة السابقة...');
+      await yieldFrame();
+      if (this.disposed || gen !== this.switchGeneration) return false;
+      sfx.stopEngine();
+      sfx.stopSoccerAudio();
+      sfx.stopEmoteTrack(0.05);
+      if (mode !== 'LOBBY') {
+        sfx.stopLobbyBgm(0.18);
       } else {
-        this.renderer.compile(sc, this.camera);
+        sfx.startLobbyBgm();
+      }
+      this.disposeScene();
+      await yieldFrame();
+      if (this.disposed || gen !== this.switchGeneration) return false;
+
+      onProgress?.(44, 'تحميل وحدة اللعب والموارد...');
+      const builder = await loadModeBuilder(mode);
+      if (this.disposed || gen !== this.switchGeneration) return false;
+      onProgress?.(68, MODE_REGISTRY[mode].loadingStage);
+      const sc = this.buildSceneAndController(mode, builder);
+      await yieldFrame();
+      if (this.disposed || gen !== this.switchGeneration) return false;
+
+      onProgress?.(88, 'مزامنة المظللات والرسوميات...');
+      let compileTimedOut = false;
+      if (!this.isSoftwareGl && !this.isContextLostNow()) {
+        const r = this.renderer as THREE.WebGLRenderer & {
+          compileAsync?: (scene: THREE.Scene, camera: THREE.Camera) => Promise<THREE.Object3D>;
+        };
+        try {
+          if (typeof r.compileAsync === 'function') {
+            let timerId = 0;
+            const compilePromise = r.compileAsync(sc, this.camera).catch(() => {});
+            const timeoutPromise = new Promise<'timeout'>((resolve) => {
+              timerId = window.setTimeout(() => resolve('timeout'), 2500);
+            });
+            const outcome = await Promise.race([compilePromise.then(() => 'done' as const), timeoutPromise]);
+            window.clearTimeout(timerId);
+            compileTimedOut = outcome === 'timeout';
+          } else {
+            this.renderer.compile(sc, this.camera);
+          }
+        } catch {
+          // Ignore transient WebGL compile errors if context dropped mid-load
+        }
+      }
+      if (this.disposed || gen !== this.switchGeneration) return false;
+
+      // Warm up one real frame only after compilation settles (avoid mid-link VALIDATE_STATUS false)
+      onProgress?.(96, 'تحضير المشهد الأول...');
+      if (!compileTimedOut && !this.isContextLostNow()) {
+        try {
+          this.renderer.render(sc, this.camera);
+        } catch {
+          // Recover on next frame
+        }
+      }
+      await yieldFrame();
+      if (this.disposed || gen !== this.switchGeneration) return false;
+
+      onProgress?.(100, 'جاهز للانطلاق!');
+      return !this.disposed && gen === this.switchGeneration;
+    } finally {
+      if (gen === this.switchGeneration) {
+        this.isSwitchingScene = false;
       }
     }
-    if (this.disposed || gen !== this.switchGeneration) return false;
-
-    // Warm up one real frame before hiding the loading screen so reveal is silky smooth
-    onProgress?.(96, 'تحضير المشهد الأول...');
-    this.renderer.render(sc, this.camera);
-    await yieldFrame();
-    if (this.disposed || gen !== this.switchGeneration) return false;
-
-    onProgress?.(100, 'جاهز للانطلاق!');
-    return !this.disposed && gen === this.switchGeneration;
   }
 
   async bootAsync(
@@ -970,6 +1082,10 @@ export class BeanArenaEngine {
   }
 
   private afterDraw(cb: () => void): void {
+    if (this.isContextLostNow()) {
+      this.frameId = window.setTimeout(cb, 120);
+      return;
+    }
     const gl = this.renderer.getContext() as WebGL2RenderingContext;
     if (typeof gl.fenceSync === 'function') {
       const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
@@ -1073,10 +1189,15 @@ export class BeanArenaEngine {
     this.input.justPressed.spectateEmote = null;
     this.input.justPressed.playEmoteIdx = null;
     this.input.justPressed.stopEmote = false;
+    this.input.justPressed.deployGlooWall = false;
     this.input.p2.justPressed.quickChat = null;
 
-    if (this.scene && !skipLobbyTick) {
-      this.renderer.render(this.scene, this.camera);
+    if (this.scene && !skipLobbyTick && !this.isSwitchingScene && !this.isContextLostNow()) {
+      try {
+        this.renderer.render(this.scene, this.camera);
+      } catch {
+        this.contextLost = true;
+      }
     }
 
     if (this.isSoftwareGl) {
@@ -1091,6 +1212,24 @@ export class BeanArenaEngine {
     this.scheduleNextFrame();
   }
 
+  async setLobbyCharacter(glbUrl: string, slotIndex: number): Promise<void> {
+    const ctrl = this.controller as unknown as {
+      setLobbyCharacter?: (url: string, idx: number) => Promise<void>;
+    } | null;
+    if (this.mode === 'LOBBY' && ctrl?.setLobbyCharacter) {
+      await ctrl.setLobbyCharacter(glbUrl, slotIndex);
+    }
+  }
+
+  setSquadCount(count: number): void {
+    const ctrl = this.controller as unknown as {
+      setSquadCount?: (n: number) => void;
+    } | null;
+    if (this.mode === 'LOBBY' && ctrl?.setSquadCount) {
+      ctrl.setSquadCount(count);
+    }
+  }
+
   dispose(): void {
     this.disposed = true;
     document.removeEventListener('visibilitychange', this.onVisibilityChangeHandler);
@@ -1102,9 +1241,15 @@ export class BeanArenaEngine {
     sfx.stopEngine();
     sfx.stopSoccerAudio();
     sfx.stopEmoteTrack(0.04);
+    sfx.stopLobbyBgm(0.05);
     this.disposeScene();
     this.envMap?.dispose();
-    this.renderer.dispose();
+    try {
+      this.renderer.dispose();
+      this.renderer.forceContextLoss();
+    } catch {
+      // Ignore already-lost context
+    }
     if (this.renderer.domElement.parentNode === this.container) {
       this.container.removeChild(this.renderer.domElement);
     }

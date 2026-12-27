@@ -1419,8 +1419,8 @@ export function buildSoccerMode(ctx: ModeBuilderContext): ModeController {
   };
 
   const resetPositions = () => {
-    b.p.set(0, 6, 0);
-    b.v.set(0, 0, 0);
+    b.p.set(0, 5.6, 0);
+    b.v.set(0, -1.2, 0);
     b.spinZ = 0;
     me.x = -7;
     me.y = 0;
@@ -1731,13 +1731,32 @@ export function buildSoccerMode(ctx: ModeBuilderContext): ModeController {
     }
   };
 
+  let roomGuestJoined = !isOnlineHost;
+  let hostWaitingInitialPush = false;
+  let guestReceivedLiveFrame = !isOnlineGuest;
+  let hostPushErrorShown = false;
+
+  const onHostPushErr = (err: unknown) => {
+    if (hostPushErrorShown || ended) return;
+    hostPushErrorShown = true;
+    const code = (err as { code?: string } | null)?.code;
+    callbacks.onBannerMsg(
+      code === 'permission-denied'
+        ? 'تعذر مزامنة المباراة — تحقق من انضمام الخصم.'
+        : 'ضعف في الاتصال — جارٍ إعادة المزامنة...'
+    );
+  };
+
   if (isOnline && soccerConfig.onlineRoomId) {
     const roomId = soccerConfig.onlineRoomId;
     p2pChannel = new SoccerP2PChannel({
       roomId,
       isHost: isOnlineHost,
       onState: (st) => {
-        if (!ended && isOnlineGuest) applyRemoteStateSnapshot(st);
+        if (!ended && isOnlineGuest) {
+          if (st.seq >= 1) guestReceivedLiveFrame = true;
+          applyRemoteStateSnapshot(st);
+        }
       },
       onInput: (gi) => {
         if (!ended && isOnlineHost) applyRemoteGuestInput(gi);
@@ -1749,11 +1768,11 @@ export function buildSoccerMode(ctx: ModeBuilderContext): ModeController {
       },
     });
 
-    const pushInitialHost = () => {
-      if (!isOnlineHost) return;
-      void pushHostRoomState(roomId, buildHostStatePayload(0));
-    };
-    pushInitialHost();
+    if (isOnlineGuest) {
+      onlineStatus = 'waiting';
+    } else if (isOnlineHost) {
+      onlineStatus = 'waiting';
+    }
 
     unsubOnlineRoom = subscribeSoccerRoom(
       roomId,
@@ -1774,6 +1793,22 @@ export function buildSoccerMode(ctx: ModeBuilderContext): ModeController {
         void p2pChannel?.onRoomSnapshot(room);
 
         if (isOnlineHost) {
+          const joinedNow = Boolean(room.guestUid) || room.status === 'playing';
+          if (joinedNow && !roomGuestJoined) {
+            roomGuestJoined = true;
+            onlineStatus = 'connected';
+            hostPushErrorShown = false;
+            if (!hostWaitingInitialPush) {
+              hostWaitingInitialPush = true;
+              resetPositions();
+              const kickPayload = buildHostStatePayload(0);
+              p2pChannel?.sendState(kickPayload);
+              void pushHostRoomState(roomId, kickPayload, 'playing', onHostPushErr);
+            }
+            callbacks.onBannerMsg('انضم الخصم — انطلاق المباراة!');
+          } else if (!joinedNow) {
+            onlineStatus = 'waiting';
+          }
           if (room.guestInput) applyRemoteGuestInput(room.guestInput);
           if (room.status === 'finished' && !pendingEndPayload) {
             onlineStatus = 'disconnected';
@@ -1784,6 +1819,10 @@ export function buildSoccerMode(ctx: ModeBuilderContext): ModeController {
           }
         } else {
           if (room.state) {
+            if (room.state.seq >= 1) {
+              guestReceivedLiveFrame = true;
+              onlineStatus = 'connected';
+            }
             applyRemoteStateSnapshot(room.state);
           }
           if (room.status === 'finished' && !pendingEndPayload) {
@@ -2002,6 +2041,7 @@ export function buildSoccerMode(ctx: ModeBuilderContext): ModeController {
     if (rig.head) {
       rig.head.rotation.x = clamp(-(b.p.y - o.y - 1.2) * 0.09, -0.4, 0.28);
     }
+    rig.syncGlbRig?.();
   };
 
   emitHud();
@@ -2125,6 +2165,22 @@ export function buildSoccerMode(ctx: ModeBuilderContext): ModeController {
 
       if (simDt <= 0) return;
 
+      // Hold host kickoff ball gently in waiting room until opponent joins
+      if (isOnlineHost && !roomGuestJoined) {
+        b.p.set(0, 5.2 + Math.sin(t * 2.5) * 0.12, 0);
+        b.v.set(0, 0, 0);
+        bsh.position.x = 0;
+        bsh.scale.setScalar(0.65);
+        me.g.position.set(me.x, 0, 0);
+        ai.g.position.set(ai.x, 0, 0);
+        hudTimer += dt;
+        if (hudTimer >= 0.25) {
+          hudTimer = 0;
+          emitHud();
+        }
+        return;
+      }
+
       // Rocket-League Style Goal Celebration Animation & Beat-Drop Fireworks (both Offline & Online)
       if (goalCelebrateT > 0) {
         const prevGoalCelebrateT = goalCelebrateT;
@@ -2189,6 +2245,10 @@ export function buildSoccerMode(ctx: ModeBuilderContext): ModeController {
 
       // Online Guest Client Loop (ClockOffsetTracker + Client-Side Prediction + Smooth Reconciliation + Ball Extrapolation)
       if (isOnlineGuest && soccerConfig.onlineRoomId) {
+        if (!guestReceivedLiveFrame) {
+          b.p.set(0, 5.2 + Math.sin(t * 2.5) * 0.12, 0);
+          onlineStatus = 'waiting';
+        }
         const guestRight = Boolean(input.keys.KeyD || input.keys.ArrowRight || input.held.R);
         const guestLeft = Boolean(input.keys.KeyA || input.keys.ArrowLeft || input.held.L);
         const gDigitalX = (guestRight ? 1 : 0) - (guestLeft ? 1 : 0);
@@ -3204,17 +3264,17 @@ export function buildSoccerMode(ctx: ModeBuilderContext): ModeController {
 
       lt.offset.x += effSimDt * 0.12;
 
-      if (isOnlineHost && soccerConfig.onlineRoomId) {
+      if (isOnlineHost && roomGuestJoined && soccerConfig.onlineRoomId) {
         const p2pOpen = p2pChannel?.isOpen() ?? false;
         netSyncAccum += dt;
         firestoreBackupAccum += dt;
-        if (netSyncAccum >= (p2pOpen ? 0.016 : 0.065)) {
+        if (netSyncAccum >= (p2pOpen ? 0.016 : 0.08)) {
           netSyncAccum = 0;
           const payload = buildHostStatePayload();
           const sentP2P = p2pChannel?.sendState(payload) ?? false;
-          if (!sentP2P || firestoreBackupAccum >= 0.85) {
+          if (!sentP2P || firestoreBackupAccum >= 0.65) {
             firestoreBackupAccum = 0;
-            void pushHostRoomState(soccerConfig.onlineRoomId, payload);
+            void pushHostRoomState(soccerConfig.onlineRoomId, payload, 'playing', onHostPushErr);
           }
         }
       }

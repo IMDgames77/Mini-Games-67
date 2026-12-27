@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   AlertTriangle,
+  BarChart3,
   ChevronLeft,
   ChevronRight,
   Flame,
@@ -8,6 +9,7 @@ import {
   Heart,
   HeartPulse,
   Music,
+  Shield,
   ShoppingCart,
   Smile,
   Snowflake,
@@ -51,6 +53,63 @@ const SPEED_LINE_ANGLES = [
   0, 18, 36, 54, 72, 90, 108, 126, 144, 162, 180, 198, 216, 234, 252, 270, 288, 306, 324, 342,
 ];
 
+function WeaponSilhouette({ wepIdx, className = 'w-14 h-7' }: { wepIdx: number; className?: string }) {
+  if (wepIdx === 0) {
+    // G18-S Tactical Pistol
+    return (
+      <svg viewBox="0 0 80 36" className={className} fill="currentColor" aria-hidden="true">
+        <path d="M18 10h42v9H38l-3 14h-10l2-14h-9z" />
+        <rect x="20" y="7" width="38" height="3" rx="1" opacity="0.7" />
+      </svg>
+    );
+  }
+  if (wepIdx === 1) {
+    // MP5 SMG
+    return (
+      <svg viewBox="0 0 80 36" className={className} fill="currentColor" aria-hidden="true">
+        <path d="M8 14h52v7H46l3 11h-6l-4-11h-9l-3 11h-7l2-11H8z" />
+        <rect x="60" y="15.5" width="12" height="3.5" rx="1" />
+        <rect x="28" y="9" width="14" height="4" rx="1" opacity="0.75" />
+      </svg>
+    );
+  }
+  if (wepIdx === 2) {
+    // M1014 Shotgun
+    return (
+      <svg viewBox="0 0 80 36" className={className} fill="currentColor" aria-hidden="true">
+        <path d="M6 19l12-6h54v5H36l-4 10h-8l2-9H16l-6 5z" />
+        <rect x="44" y="18" width="18" height="4" rx="1" opacity="0.75" />
+      </svg>
+    );
+  }
+  if (wepIdx === 3) {
+    // AWM Sniper
+    return (
+      <svg viewBox="0 0 80 36" className={className} fill="currentColor" aria-hidden="true">
+        <path d="M4 17h18l5-3h26v4h23v3H46l-4 9h-6l2-9H26l-6 5H6l-2-4z" />
+        <rect x="27" y="8" width="21" height="4.5" rx="1.5" opacity="0.85" />
+      </svg>
+    );
+  }
+  if (wepIdx === 5) {
+    // PLASMA-X Futuristic Rifle
+    return (
+      <svg viewBox="0 0 80 36" className={className} fill="currentColor" aria-hidden="true">
+        <path d="M8 13h50l14 4-6 6H48l-3 8h-8l1-8H24l-5 6h-7l3-8H8z" />
+        <circle cx="48" cy="17.5" r="3" opacity="0.45" />
+      </svg>
+    );
+  }
+  // SCAR-L Assault Rifle
+  return (
+    <svg viewBox="0 0 80 36" className={className} fill="currentColor" aria-hidden="true">
+      <path d="M6 14h54v6H46l4 11h-6l-4-11h-10l-2 10h-8l2-10H14l-5 5H4z" />
+      <rect x="60" y="15.5" width="13" height="3" rx="1" />
+      <rect x="26" y="10" width="16" height="3.5" rx="1" opacity="0.8" />
+    </svg>
+  );
+}
+
 export const GameHud: React.FC<GameHudProps> = ({
   mode,
   visible = true,
@@ -74,6 +133,15 @@ export const GameHud: React.FC<GameHudProps> = ({
   onOpenEmoteWheel,
   onStopEmote,
 }) => {
+  const [selectedShopId, setSelectedShopId] = React.useState<string>('mp5');
+  const [scoreboardOpen, setScoreboardOpen] = React.useState(false);
+
+  React.useEffect(() => {
+    if (hud?.mode !== 'LONEWOLF') {
+      setScoreboardOpen(false);
+    }
+  }, [hud?.mode]);
+
   return (
     <div className={`fixed inset-0 z-20 pointer-events-none overflow-hidden ${!visible || mode === 'LOBBY' ? 'hidden' : 'block'}`}>
       {visible && (
@@ -489,7 +557,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                     {idx + 1}. {row.name}
                   </span>
                   <span className="tabular-nums shrink-0 ml-1">
-                    {idx === 0 ? '👑 ' : ''}
+                    {idx === 0 ? '#1 ' : ''}
                     {row.kills}
                   </span>
                 </div>
@@ -500,57 +568,64 @@ export const GameHud: React.FC<GameHudProps> = ({
           {/* Top Center Match Scoreboard (4v4 Clash Squad or Standard) */}
           <div className="fixed left-1/2 sm:left-3 md:left-1/2 top-11 sm:top-1.5 -translate-x-1/2 sm:translate-x-0 md:-translate-x-1/2 flex flex-col items-center sm:items-start md:items-center gap-1">
             {hud.isClashSquad ? (
-              <div
+              <button
+                type="button"
+                aria-label="عرض لوحة النتائج"
+                onClick={() => setScoreboardOpen((v) => !v)}
                 dir="ltr"
-                className="whitespace-nowrap flex items-stretch rounded-2xl border-[2.5px] border-[#081229] bg-[#0b193d]/95 shadow-[0_4px_0_#081229] overflow-hidden"
+                className="pointer-events-auto whitespace-nowrap flex items-stretch rounded-xl border border-white/20 bg-[#0b1322]/90 shadow-lg overflow-hidden hover:border-amber-300/60 transition-colors cursor-pointer"
               >
-                {/* Blue Squad */}
-                <div className="flex items-center gap-1.5 bg-gradient-to-b from-[#0284c7] to-[#1e3a8a] px-2.5 sm:px-3 py-1 border-r border-white/20">
-                  <span className="text-[10px] font-black text-[#bae6fd]">أزرق</span>
-                  <span className="font-display text-lg sm:text-xl font-black tabular-nums text-white">
+                {/* Blue Team Round Ticks + Score */}
+                <div className="flex items-center gap-1.5 bg-gradient-to-l from-[#0284c7] to-[#0f3f7a] px-2.5 sm:px-3 py-1">
+                  <div className="hidden sm:flex items-center gap-0.5">
+                    {[0, 1, 2, 3].map((idx) => (
+                      <span
+                        key={idx}
+                        className={`h-2 w-3.5 rounded-[2px] ${
+                          (hud.blueRounds ?? 0) > idx ? 'bg-cyan-200 shadow-[0_0_6px_rgba(165,243,252,0.9)]' : 'bg-black/35'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                  <span className="font-display text-lg sm:text-xl font-black tabular-nums text-white leading-none">
                     {hud.blueRounds ?? 0}
-                  </span>
-                  <span className="rounded bg-black/35 px-1.5 py-0.5 text-[10px] font-black text-[#7dd3fc] tabular-nums">
-                    {hud.blueAlive ?? 4}👤
                   </span>
                 </div>
 
-                {/* Round & Timer */}
-                <div dir="rtl" className="flex flex-col items-center justify-center bg-[#0f172a] px-2.5 sm:px-3.5 py-0.5">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] font-black text-white/75">جولة {hud.round ?? 1}/7</span>
-                    <span
-                      className={`rounded px-1.5 py-0.2 text-[9px] font-black ${
-                        hud.phase === 'BUY'
-                          ? 'bg-[#facc15] text-[#1f1300]'
-                          : hud.phase === 'COMBAT'
-                            ? 'bg-[#ef4444] text-white'
-                            : 'bg-[#4ade80] text-[#052e16]'
-                      }`}
-                    >
-                      {hud.phase === 'BUY' ? 'شراء' : hud.phase === 'COMBAT' ? 'اشتباك' : 'انتهت'}
-                    </span>
-                  </div>
+                {/* Slim Center Timer & Round */}
+                <div dir="rtl" className="flex flex-col items-center justify-center bg-[#0d1421] px-2.5 sm:px-3.5 py-0.5 border-x border-white/15">
                   <span
-                    className={`font-display text-sm sm:text-base font-black tabular-nums leading-tight ${
-                      hud.timeLeft <= 10 ? 'text-[#ff5252] animate-pulse' : 'text-[#ffd54f]'
+                    className={`font-display text-xs sm:text-sm font-black tabular-nums leading-none ${
+                      hud.timeLeft <= 10 ? 'text-[#ff5252] animate-pulse' : 'text-amber-200'
                     }`}
                   >
                     {formatTimerMMSS(hud.timeLeft)}
                   </span>
+                  <span className="text-[9px] font-extrabold text-slate-300 mt-0.5 leading-none">
+                    {hud.phase === 'BUY' ? `شراء · ج${hud.round ?? 1}` : `جولة ${hud.round ?? 1}/${(hud.maxWins ?? 4) * 2 - 1}`}
+                  </span>
                 </div>
 
-                {/* Red Squad */}
-                <div className="flex items-center gap-1.5 bg-gradient-to-b from-[#e11d48] to-[#881337] px-2.5 sm:px-3 py-1 border-l border-white/20">
-                  <span className="rounded bg-black/35 px-1.5 py-0.5 text-[10px] font-black text-[#fecdd3] tabular-nums">
-                    {hud.redAlive ?? 4}👤
-                  </span>
-                  <span className="font-display text-lg sm:text-xl font-black tabular-nums text-white">
+                {/* Orange Team Score + Round Ticks */}
+                <div className="flex items-center gap-1.5 bg-gradient-to-r from-[#ea580c] to-[#9a3412] px-2.5 sm:px-3 py-1">
+                  <span className="font-display text-lg sm:text-xl font-black tabular-nums text-white leading-none">
                     {hud.redRounds ?? 0}
                   </span>
-                  <span className="text-[10px] font-black text-[#fecdd3]">أحمر</span>
+                  <div className="hidden sm:flex items-center gap-0.5">
+                    {[0, 1, 2, 3].map((idx) => (
+                      <span
+                        key={idx}
+                        className={`h-2 w-3.5 rounded-[2px] ${
+                          (hud.redRounds ?? 0) > idx ? 'bg-amber-200 shadow-[0_0_6px_rgba(253,230,138,0.9)]' : 'bg-black/35'
+                        }`}
+                      />
+                    ))}
+                  </div>
                 </div>
-              </div>
+                <div className="flex items-center justify-center bg-black/30 px-1.5 text-slate-200">
+                  <BarChart3 className="w-3.5 h-3.5" />
+                </div>
+              </button>
             ) : (
               <div className="whitespace-nowrap flex items-center gap-2 sm:gap-3 rounded-2xl border-[2.5px] border-[#081229] bg-[#0d2254]/92 px-2.5 py-0.5 sm:px-3.5 sm:py-1 shadow-[0_4px_0_#081229]">
                 <div className="flex items-center gap-1.5 text-xs sm:text-sm font-black tabular-nums">
@@ -573,7 +648,7 @@ export const GameHud: React.FC<GameHudProps> = ({
             <div className="flex flex-wrap items-center justify-center gap-1.5">
               {hud.isClashSquad && (
                 <span className="rounded-full border border-[#4ade80]/60 bg-[#052e16]/92 px-2.5 py-0.5 text-[11px] font-black text-[#86efac] tabular-nums shadow">
-                  💵 ${(hud.cash ?? 0).toLocaleString('en-US')}
+                  ${(hud.cash ?? 0).toLocaleString('en-US')}
                 </span>
               )}
               {hud.isClashSquad && hud.phase === 'BUY' && (
@@ -597,7 +672,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                       : 'border-[#38bdf8]/60 bg-[#082f49]/90 text-[#bae6fd]'
                   }`}
                 >
-                  🛡️ الزون: {hud.zoneRadius}م
+                  الزون: {hud.zoneRadius}م
                 </span>
               )}
               {!hud.isClashSquad && Boolean(hud.wave) && (
@@ -607,24 +682,24 @@ export const GameHud: React.FC<GameHudProps> = ({
               )}
               {(hud.streak ?? 0) >= 2 && (
                 <span className="rounded-full border border-[#ff9800] bg-[#2a1400]/92 px-2 py-0.5 text-[10px] font-black text-[#ffd54f]">
-                  🔥 سلسلة ×{hud.streak}
+                  سلسلة ×{hud.streak}
                 </span>
               )}
               {hud.radarActive && (
                 <span className="rounded-full border border-[#38bdf8] bg-[#072642]/92 px-2 py-0.5 text-[10px] font-black text-[#80e5ff]">
-                  📡 رادار كاشف
+                  رادار كاشف
                 </span>
               )}
               {(hud.overdriveLeft ?? 0) > 0 && (
                 <span className="rounded-full border border-[#c084fc] bg-[#2e1065]/92 px-2 py-0.5 text-[10px] font-black text-[#f3e8ff] animate-pulse">
-                  ⚡ طاقة خارقة {Math.ceil(hud.overdriveLeft ?? 0)}ث
+                  طاقة خارقة {Math.ceil(hud.overdriveLeft ?? 0)}ث
                 </span>
               )}
             </div>
 
             {hud.outsideZone && (
               <div className="rounded-xl border-2 border-[#ff5252] bg-[#450a0a]/95 px-3 py-1 text-[11px] font-black text-[#fecaca] shadow-lg animate-pulse">
-                ⚠️ أنت خارج المنطقة الآمنة — تحرّك إلى المركز!
+                أنت خارج المنطقة الآمنة — تحرّك إلى المركز!
               </div>
             )}
           </div>
@@ -633,7 +708,7 @@ export const GameHud: React.FC<GameHudProps> = ({
           {hud.knocked && (
             <div className="fixed left-1/2 bottom-24 -translate-x-1/2 z-20 flex flex-col items-center gap-1 rounded-2xl border-2 border-[#ff5252] bg-[#2a080d]/95 px-5 py-2.5 shadow-2xl">
               <span className="text-xs font-black text-[#fecaca]">
-                🆘 تم إسقاطك! ازحف نحو فريقك ({hud.bleedPct ?? 0}%)
+                تم إسقاطك! ازحف نحو فريقك ({hud.bleedPct ?? 0}%)
               </span>
               <div className="h-2.5 w-44 rounded-full bg-black/50 overflow-hidden border border-white/20">
                 <div
@@ -670,98 +745,210 @@ export const GameHud: React.FC<GameHudProps> = ({
             </div>
           )}
 
-          {/* Clash Squad Buy Shop Drawer */}
-          {hud.isClashSquad && hud.shopOpen && hud.phase === 'BUY' && (
-            <div
-              data-gp-scope="clash_shop"
-              className="arena-scroll pointer-events-auto fixed inset-x-3 sm:inset-x-auto sm:left-1/2 top-20 sm:top-22 sm:-translate-x-1/2 z-40 sm:w-[540px] max-h-[72vh] overflow-y-auto rounded-2xl border-[3px] border-[#38bdf8] bg-[#0a1938]/96 p-2.5 sm:p-3.5 shadow-2xl"
-            >
-              <div className="flex items-center justify-between gap-2 border-b border-white/15 pb-2 mb-2.5">
-                <div className="flex items-center gap-2">
-                  <span className="font-display text-sm sm:text-base font-black text-white">
-                    🛒 متجر كلاش سكواد
-                  </span>
-                  <span className="rounded-lg bg-[#052e16] border border-[#4ade80]/60 px-2 py-0.5 text-xs font-black text-[#86efac] tabular-nums">
-                    ${(hud.cash ?? 0).toLocaleString('en-US')}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-black text-[#ffd54f] tabular-nums">
-                    {hud.buyTimeLeft ?? hud.timeLeft}ث
-                  </span>
-                  <button
-                    type="button"
-                    onClick={onToggleClashShop}
-                    className="rounded-lg bg-[#ef4444] px-2.5 py-1 text-[11px] font-black text-white hover:brightness-110 cursor-pointer"
-                  >
-                    {showKbHints ? 'جاهز [B]' : 'جاهز'}
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-2.5">
-                {(hud.shopCatalog ?? []).map((item, idx) => {
-                  const canAfford = (hud.cash ?? 0) >= item.cost;
-                  return (
+          {/* Free Fire-Style Tactical Armory Store Modal */}
+          {hud.isClashSquad && hud.shopOpen && hud.phase === 'BUY' && (() => {
+            const catalog = hud.shopCatalog ?? [];
+            const selectedWep = catalog.find((c) => c.id === selectedShopId) ?? catalog[0] ?? null;
+            const handleConfirmBuy = () => {
+              if (!selectedWep) return;
+              if (selectedWep.owned) {
+                onSelectWeapon?.(selectedWep.wepIdx);
+              } else {
+                onBuyClashItem?.(selectedWep.id);
+              }
+            };
+            return (
+              <div
+                data-gp-scope="clash_shop"
+                dir="ltr"
+                className="arena-scroll pointer-events-auto fixed inset-x-3 sm:inset-x-auto sm:left-1/2 top-16 sm:top-18 sm:-translate-x-1/2 z-40 sm:w-[600px] max-h-[76vh] overflow-y-auto rounded-xl border border-white/20 bg-[#10141c]/95 shadow-2xl"
+              >
+                {/* Header */}
+                <div className="flex items-center justify-between border-b border-white/15 bg-[#181e29] px-3.5 py-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-xs sm:text-sm font-black tracking-wide text-white uppercase">
+                      STORE: ARMORY
+                    </span>
+                    <span className="rounded bg-amber-400/20 border border-amber-300/40 px-2 py-0.5 text-[11px] font-black text-amber-300 tabular-nums">
+                      ${(hud.cash ?? 0).toLocaleString('en-US')}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-black text-amber-300 tabular-nums">
+                      {hud.buyTimeLeft ?? hud.timeLeft}s
+                    </span>
                     <button
-                      key={item.id}
                       type="button"
-                      data-gp-default={idx === 1 ? 'true' : undefined}
-                      onClick={() => (item.owned ? onSelectWeapon?.(item.wepIdx) : onBuyClashItem?.(item.id))}
-                      className={`flex flex-col items-start justify-between rounded-xl border-2 p-2 text-right transition-transform active:scale-95 cursor-pointer ${
-                        item.equipped
-                          ? 'border-[#facc15] bg-[#1e3a8a] ring-2 ring-[#facc15]/50'
-                          : item.owned
-                            ? 'border-[#4ade80]/70 bg-[#0f294a]'
-                            : canAfford
-                              ? 'border-white/25 bg-[#0f2247] hover:border-[#38bdf8]'
-                              : 'border-white/10 bg-[#09132b] opacity-60'
-                      }`}
+                      aria-label="إغلاق المتجر"
+                      onClick={onToggleClashShop}
+                      className="flex h-7 w-7 items-center justify-center rounded bg-[#ea580c] text-white hover:bg-[#f97316] cursor-pointer"
                     >
-                      <div className="flex w-full items-center justify-between gap-1">
-                        <span className="text-xs font-black text-white">{item.shortName}</span>
-                        <span
-                          className="rounded px-1.5 py-0.5 text-[9px] font-black text-[#081229]"
-                          style={{ backgroundColor: item.colorHex }}
-                        >
-                          {item.tag}
-                        </span>
-                      </div>
-                      <div className="mt-1 text-[10px] font-bold text-white/75 truncate w-full">
-                        {item.name}
-                      </div>
-                      <div className="mt-1.5 w-full text-[11px] font-black tabular-nums">
-                        {item.equipped ? (
-                          <span className="text-[#facc15]">✓ مجهّز</span>
-                        ) : item.owned ? (
-                          <span className="text-[#4ade80]">تجهيز مجاناً</span>
-                        ) : (
-                          <span className={canAfford ? 'text-[#86efac]' : 'text-[#f87171]'}>
-                            ${item.cost}
-                          </span>
-                        )}
-                      </div>
+                      <X className="w-4 h-4 stroke-[3]" />
                     </button>
-                  );
-                })}
-              </div>
+                  </div>
+                </div>
 
-              <div className="grid grid-cols-2 gap-2">
+                {/* Weapons Grid */}
+                <div className="p-3 space-y-2.5">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {catalog.map((item, idx) => {
+                      const canAfford = (hud.cash ?? 0) >= item.cost;
+                      const isSelected = selectedWep?.id === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          data-gp-default={idx === 1 ? 'true' : undefined}
+                          onClick={() => {
+                            if (isSelected) {
+                              if (item.owned) onSelectWeapon?.(item.wepIdx);
+                              else onBuyClashItem?.(item.id);
+                            } else {
+                              setSelectedShopId(item.id);
+                            }
+                          }}
+                          className={`group relative flex flex-col justify-between rounded-lg border px-2.5 py-2 text-left transition-colors cursor-pointer ${
+                            isSelected
+                              ? 'border-amber-400 bg-[#2a2c33]'
+                              : item.equipped
+                                ? 'border-emerald-400/70 bg-[#1a2422]'
+                                : 'border-white/15 bg-[#1b212c] hover:border-white/35'
+                          } ${!item.owned && !canAfford ? 'opacity-55' : ''}`}
+                        >
+                          <div className="flex w-full items-center justify-between gap-1">
+                            <span className="text-[11px] font-black text-white">{item.shortName}</span>
+                            <span className="text-[9px] font-bold text-slate-400">{item.tag}</span>
+                          </div>
+                          <div className="my-1.5 flex items-center justify-center text-slate-100">
+                            <WeaponSilhouette wepIdx={item.wepIdx} className="w-16 h-7" />
+                          </div>
+                          <div className="flex w-full items-center justify-between text-[11px] font-black tabular-nums">
+                            {item.equipped ? (
+                              <span className="text-amber-300 text-[10px]">مجهّز</span>
+                            ) : item.owned ? (
+                              <span className="text-emerald-300 text-[10px]">مملوك</span>
+                            ) : (
+                              <span className={canAfford ? 'text-amber-300' : 'text-rose-400'}>
+                                ${item.cost}
+                              </span>
+                            )}
+                            <span className="text-[9px] font-semibold text-slate-400 truncate max-w-[78px]">
+                              {item.name}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Armor & Utility Row */}
+                  <div className="pt-1 border-t border-white/10">
+                    <div className="text-[10px] font-black tracking-wider text-amber-300/90 uppercase mb-1.5">
+                      ARMOR
+                    </div>
+                    <div className="flex flex-wrap sm:flex-nowrap items-stretch gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onBuyClashItem?.('armor')}
+                        className="flex flex-1 min-w-[140px] items-center justify-between rounded-lg border border-sky-400/40 bg-[#172130] px-3 py-2 text-left hover:border-sky-300 active:scale-95 cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2">
+                          <Shield className="w-5 h-5 text-sky-300 shrink-0" />
+                          <div>
+                            <div className="text-[11px] font-black text-white">درع تكتيكي</div>
+                            <div className="text-[9px] text-slate-400">+60 حماية</div>
+                          </div>
+                        </div>
+                        <span className="text-xs font-black text-amber-300 tabular-nums">${hud.armorCost ?? 400}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onBuyClashItem?.('medkit')}
+                        className="flex flex-1 min-w-[140px] items-center justify-between rounded-lg border border-emerald-400/40 bg-[#162724] px-3 py-2 text-left hover:border-emerald-300 active:scale-95 cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2">
+                          <HeartPulse className="w-5 h-5 text-emerald-300 shrink-0" />
+                          <div>
+                            <div className="text-[11px] font-black text-white">عدة إسعاف</div>
+                            <div className="text-[9px] text-slate-400">+45 صحة</div>
+                          </div>
+                        </div>
+                        <span className="text-xs font-black text-amber-300 tabular-nums">${hud.medkitCost ?? 250}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleConfirmBuy}
+                        disabled={!selectedWep || (!selectedWep.owned && (hud.cash ?? 0) < selectedWep.cost)}
+                        className="min-w-[116px] rounded-lg bg-gradient-to-b from-[#facc15] to-[#f59e0b] px-5 py-2 text-sm font-black text-[#1d1300] shadow hover:brightness-110 active:scale-95 disabled:opacity-40 cursor-pointer"
+                      >
+                        {selectedWep?.equipped ? 'READY' : selectedWep?.owned ? 'EQUIP' : 'BUY'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Free Fire-Style Blue vs Orange K/D/DMG Scoreboard Modal */}
+          {hud.isClashSquad && scoreboardOpen && hud.teamScoreboard && (
+            <div
+              onClick={() => setScoreboardOpen(false)}
+              className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-black/55 p-3"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                dir="ltr"
+                className="w-full max-w-[720px] rounded-xl border border-white/20 bg-[#0b101b]/95 shadow-2xl overflow-hidden"
+              >
+                <div className="grid grid-cols-2">
+                  <div className="flex items-center justify-between bg-gradient-to-l from-[#0284c7] to-[#0f3f7a] px-4 py-2">
+                    <span className="text-xs font-black text-white tracking-wide">BLUE SQUAD</span>
+                    <span className="font-display text-2xl font-black text-white tabular-nums">{hud.blueRounds ?? 0}</span>
+                  </div>
+                  <div className="flex items-center justify-between bg-gradient-to-r from-[#ea580c] to-[#9a3412] px-4 py-2">
+                    <span className="font-display text-2xl font-black text-white tabular-nums">{hud.redRounds ?? 0}</span>
+                    <span className="text-xs font-black text-white tracking-wide">ORANGE SQUAD</span>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-px bg-white/10">
+                  {(['blue', 'red'] as const).map((team) => {
+                    const rows = hud.teamScoreboard!.filter((r) => r.team === team);
+                    return (
+                      <div key={team} className="bg-[#0e1522] p-2.5 space-y-1">
+                        <div className="grid grid-cols-[1fr_32px_32px_52px] text-[10px] font-bold text-slate-400 px-2 pb-1 border-b border-white/10">
+                          <span>PLAYER</span>
+                          <span className="text-center">K</span>
+                          <span className="text-center">D</span>
+                          <span className="text-right">DMG</span>
+                        </div>
+                        {rows.map((r, i) => (
+                          <div
+                            key={`${r.name}-${i}`}
+                            className={`grid grid-cols-[1fr_32px_32px_52px] items-center rounded px-2 py-1.5 text-xs font-bold ${
+                              r.isPlayer
+                                ? 'bg-amber-400/20 border border-amber-300/45 text-amber-100'
+                                : 'bg-white/[0.04] text-slate-100'
+                            } ${!r.alive ? 'opacity-50' : ''}`}
+                          >
+                            <span className="truncate">{r.name}</span>
+                            <span className="text-center tabular-nums">{r.kills}</span>
+                            <span className="text-center tabular-nums">{r.deaths}</span>
+                            <span className="text-right tabular-nums text-amber-300">{r.dmg}</span>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })}
+                </div>
                 <button
                   type="button"
-                  onClick={() => onBuyClashItem?.('armor')}
-                  className="flex items-center justify-between rounded-xl border-2 border-[#38bdf8]/60 bg-[#082f49] px-3 py-2 text-xs font-black text-white hover:brightness-110 active:scale-95 cursor-pointer"
+                  onClick={() => setScoreboardOpen(false)}
+                  className="w-full bg-[#131b2c] py-2 text-[11px] font-bold text-slate-300 hover:text-white cursor-pointer border-t border-white/10"
                 >
-                  <span>🛡️ درع تكتيكي (+60)</span>
-                  <span className="text-[#ffd54f] tabular-nums">${hud.armorCost ?? 400}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onBuyClashItem?.('medkit')}
-                  className="flex items-center justify-between rounded-xl border-2 border-[#4ade80]/60 bg-[#064e3b] px-3 py-2 text-xs font-black text-white hover:brightness-110 active:scale-95 cursor-pointer"
-                >
-                  <span>💊 حقيبة إسعاف (+45)</span>
-                  <span className="text-[#ffd54f] tabular-nums">${hud.medkitCost ?? 250}</span>
+                  Tap to Close
                 </button>
               </div>
             </div>
@@ -785,34 +972,32 @@ export const GameHud: React.FC<GameHudProps> = ({
             </div>
           )}
 
-          {/* Center Crosshair (hidden during 3rd-person emote dance) */}
-          {hud.ads <= 0.45 && typeof hud.activeEmoteIdx !== 'number' && (
-            <div
-              className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 transition-transform duration-75"
-              style={{ transform: `translate(-50%, -50%) scale(${hud.crosshairScale.toFixed(2)})` }}
-            >
-              <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
-                <circle
-                  cx="16"
-                  cy="16"
-                  r="2.2"
-                  fill={hud.hitMarkerRed ? '#ff3d3d' : '#ffffff'}
-                />
-                <line x1="16" y1="3" x2="16" y2="10" stroke={hud.hitMarkerRed ? '#ff3d3d' : '#ffffff'} strokeWidth="2.2" strokeLinecap="round" />
-                <line x1="16" y1="22" x2="16" y2="29" stroke={hud.hitMarkerRed ? '#ff3d3d' : '#ffffff'} strokeWidth="2.2" strokeLinecap="round" />
-                <line x1="3" y1="16" x2="10" y2="16" stroke={hud.hitMarkerRed ? '#ff3d3d' : '#ffffff'} strokeWidth="2.2" strokeLinecap="round" />
-                <line x1="22" y1="16" x2="29" y2="16" stroke={hud.hitMarkerRed ? '#ff3d3d' : '#ffffff'} strokeWidth="2.2" strokeLinecap="round" />
-                {hud.hitMarkerRed && (
-                  <>
-                    <line x1="7" y1="7" x2="12" y2="12" stroke="#ff5252" strokeWidth="2.4" strokeLinecap="round" />
-                    <line x1="25" y1="7" x2="20" y2="12" stroke="#ff5252" strokeWidth="2.4" strokeLinecap="round" />
-                    <line x1="7" y1="25" x2="12" y2="20" stroke="#ff5252" strokeWidth="2.4" strokeLinecap="round" />
-                    <line x1="25" y1="25" x2="20" y2="20" stroke="#ff5252" strokeWidth="2.4" strokeLinecap="round" />
-                  </>
-                )}
-              </svg>
-            </div>
-          )}
+          {/* Center Crosshair (Gold headshot / Red body hitmarker / White idle) */}
+          {hud.ads <= 0.45 && typeof hud.activeEmoteIdx !== 'number' && (() => {
+            const hmColor = hud.hitHeadshot ? '#facc15' : hud.hitMarkerRed ? '#ff3d3d' : '#ffffff';
+            return (
+              <div
+                className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 transition-transform duration-75"
+                style={{ transform: `translate(-50%, -50%) scale(${hud.crosshairScale.toFixed(2)})` }}
+              >
+                <svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true">
+                  <circle cx="16" cy="16" r={hud.hitHeadshot ? 2.6 : 2.1} fill={hmColor} />
+                  <line x1="16" y1="3" x2="16" y2="10" stroke={hmColor} strokeWidth="2.2" strokeLinecap="round" />
+                  <line x1="16" y1="22" x2="16" y2="29" stroke={hmColor} strokeWidth="2.2" strokeLinecap="round" />
+                  <line x1="3" y1="16" x2="10" y2="16" stroke={hmColor} strokeWidth="2.2" strokeLinecap="round" />
+                  <line x1="22" y1="16" x2="29" y2="16" stroke={hmColor} strokeWidth="2.2" strokeLinecap="round" />
+                  {(hud.hitMarkerRed || hud.hitHeadshot) && (
+                    <>
+                      <line x1="6.5" y1="6.5" x2="11.5" y2="11.5" stroke={hmColor} strokeWidth={hud.hitHeadshot ? '2.8' : '2.3'} strokeLinecap="round" />
+                      <line x1="25.5" y1="6.5" x2="20.5" y2="11.5" stroke={hmColor} strokeWidth={hud.hitHeadshot ? '2.8' : '2.3'} strokeLinecap="round" />
+                      <line x1="6.5" y1="25.5" x2="11.5" y2="20.5" stroke={hmColor} strokeWidth={hud.hitHeadshot ? '2.8' : '2.3'} strokeLinecap="round" />
+                      <line x1="25.5" y1="25.5" x2="20.5" y2="20.5" stroke={hmColor} strokeWidth={hud.hitHeadshot ? '2.8' : '2.3'} strokeLinecap="round" />
+                    </>
+                  )}
+                </svg>
+              </div>
+            );
+          })()}
 
           {/* 6 Bespoke Animated Weapon-Tailored Scopes / ADS Optics */}
           {hud.ads > 0.35 && (
@@ -996,8 +1181,9 @@ export const GameHud: React.FC<GameHudProps> = ({
           <div dir="ltr" className="fixed left-3 bottom-2.5 flex flex-col gap-1">
             {(hud.maxArmor ?? 0) > 0 && (
               <div className="flex items-center gap-1.5">
-                <span className="text-[11px] font-black text-[#38bdf8] txt-stroke tabular-nums">
-                  🛡️ {Math.max(0, Math.ceil(hud.armor ?? 0))}
+                <span className="flex items-center gap-1 text-[11px] font-black text-[#38bdf8] txt-stroke tabular-nums">
+                  <Shield className="w-3.5 h-3.5 fill-[#38bdf8]/25" />
+                  <span>{Math.max(0, Math.ceil(hud.armor ?? 0))}</span>
                 </span>
                 <div className="h-2 w-24 rounded-full bg-black/50 border border-[#38bdf8]/40 overflow-hidden">
                   <div
@@ -1035,11 +1221,23 @@ export const GameHud: React.FC<GameHudProps> = ({
             </div>
           </div>
 
-          {/* Bottom-Right 6-Weapon Strip + Ammo Counter (hidden when spectating or knocked) */}
+          {/* Top-Right Free Fire-Style Weapon Slot Card + Silhouette & Ammo */}
           {!hud.spectating && !hud.knocked && (
-            <div dir="ltr" className="fixed right-3 bottom-2.5 flex flex-col items-end gap-1">
+            <div dir="ltr" className="fixed right-3 top-14 sm:top-14 flex flex-col items-end gap-1">
+              <div className="pointer-events-auto flex items-center gap-2 rounded-lg border border-amber-300/45 bg-[#0e1522]/88 px-2.5 py-1.5 shadow-lg">
+                <div className="flex flex-col items-start">
+                  <span className="font-display text-sm sm:text-base font-black tabular-nums leading-none text-white">
+                    {hud.reloading ? `${Math.round(hud.reloadPct)}%` : `${hud.ammo}/∞`}
+                  </span>
+                  <span className="text-[9px] font-bold text-amber-300 leading-tight mt-0.5">
+                    {hud.weaponName}
+                  </span>
+                </div>
+                <WeaponSilhouette wepIdx={hud.weaponIdx} className="w-12 h-6 text-white" />
+              </div>
+
               {showKbHints && (
-                <div className="pointer-events-auto hidden lg:flex items-center gap-1 rounded-lg bg-[#081229]/86 border border-white/15 px-1.5 py-0.5">
+                <div className="pointer-events-auto hidden lg:flex items-center gap-1 rounded-md bg-[#0b1220]/85 border border-white/15 px-1 py-0.5">
                   {WEAPON_KEYS.map((kLabel, wIdx) => {
                     const catalogItem = hud.shopCatalog?.find((c) => c.wepIdx === wIdx);
                     const owned = catalogItem ? catalogItem.owned : true;
@@ -1051,7 +1249,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                         onClick={() => owned && onSelectWeapon?.(wIdx)}
                         className={`rounded px-1.5 py-0.5 text-[10px] font-black tabular-nums transition-colors ${
                           hud.weaponIdx === wIdx
-                            ? 'bg-[#ffe047] text-[#1f1300] cursor-pointer'
+                            ? 'bg-amber-400 text-[#1b1200] cursor-pointer'
                             : owned
                               ? 'text-white/75 hover:bg-white/15 hover:text-white cursor-pointer'
                               : 'text-white/25 cursor-not-allowed'
@@ -1063,34 +1261,22 @@ export const GameHud: React.FC<GameHudProps> = ({
                   })}
                 </div>
               )}
-              <div className="flex items-center gap-2">
-                {onOpenEmoteWheel && (
-                  <button
-                    type="button"
-                    aria-label="الرقصات والحركات"
-                    onClick={onOpenEmoteWheel}
-                    className={`pointer-events-auto hidden lg:flex items-center gap-1 rounded-xl border-2 px-2 py-1 text-[11px] font-black shadow-lg active:scale-95 transition cursor-pointer ${
-                      typeof hud.activeEmoteIdx === 'number'
-                        ? 'border-[#facc15] bg-[#0284c7] text-[#fef08a]'
-                        : 'border-white/25 bg-[#081229]/85 text-white hover:bg-[#142c66]'
-                    }`}
-                  >
-                    <Smile className="w-3.5 h-3.5 shrink-0" />
-                    {showKbHints && <span dir="ltr" className="text-[9px] text-[#ffd54f]">[G]</span>}
-                  </button>
-                )}
-                <div className="flex items-center gap-2 rounded-xl bg-[#081229]/85 border-2 border-white/20 px-2.5 py-1 shadow-lg">
-                  {showKbHints && (
-                    <span className="hidden lg:inline text-[11px] font-black text-[#ffd54f]">
-                      {WEAPON_KEYS[hud.weaponIdx] || '[1]'}
-                    </span>
-                  )}
-                  <span className="text-[11px] font-bold text-white/90">{hud.weaponName}</span>
-                  <span className="font-display text-base font-black tabular-nums text-white">
-                    {hud.reloading ? `${Math.round(hud.reloadPct)}%` : `${hud.ammo} | ∞`}
-                  </span>
-                </div>
-              </div>
+
+              {onOpenEmoteWheel && (
+                <button
+                  type="button"
+                  aria-label="الرقصات والحركات"
+                  onClick={onOpenEmoteWheel}
+                  className={`pointer-events-auto hidden lg:flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-black shadow active:scale-95 transition cursor-pointer ${
+                    typeof hud.activeEmoteIdx === 'number'
+                      ? 'border-amber-300 bg-sky-600 text-amber-100'
+                      : 'border-white/20 bg-[#0b1220]/82 text-white hover:bg-[#172544]'
+                  }`}
+                >
+                  <Smile className="w-3.5 h-3.5 shrink-0" />
+                  {showKbHints && <span dir="ltr" className="text-[9px] text-amber-300">[G]</span>}
+                </button>
+              )}
             </div>
           )}
         </>
@@ -1099,8 +1285,19 @@ export const GameHud: React.FC<GameHudProps> = ({
       {/* TURBO KART RACE HUD */}
       {hud?.mode === 'RACING' && (
         <>
+          {/* Loading Overlay while map_hd.glb finishes parsing & snapping karts */}
+          {hud.loadingMap && (
+            <div className="fixed inset-0 z-40 flex flex-col items-center justify-center bg-[#070c18]/92 pointer-events-auto">
+              <div className="lg-glass-strong flex flex-col items-center gap-3 rounded-2xl px-8 py-6 text-center border border-sky-400/30">
+                <div className="h-9 w-9 rounded-full border-2 border-sky-400/30 border-t-sky-300 animate-spin" />
+                <div className="font-display text-lg font-black text-white">جارٍ تجهيز الحلبة...</div>
+                <div className="text-xs font-semibold text-slate-300">تحميل المسار والخامات والحواجز</div>
+              </div>
+            </div>
+          )}
+
           {/* Race Countdown */}
-          {hud.countdown > 0 && (
+          {!hud.loadingMap && hud.countdown > 0 && (
             <div className="fixed left-1/2 top-1/3 -translate-x-1/2 rounded-3xl border-2 border-[#ffd54f] bg-[#0d152a]/95 px-8 py-4 text-center shadow-2xl">
               <div className="font-display text-5xl font-black text-[#ffd54f] tabular-nums">
                 {Math.ceil(hud.countdown)}
@@ -1110,7 +1307,7 @@ export const GameHud: React.FC<GameHudProps> = ({
           )}
 
           {/* Top-Left Giant Rank #1/4 + Checkered Flag Lap Badge (Reference Matched) */}
-          <div dir="ltr" className="fixed left-3 top-2 flex flex-col items-start gap-0.5">
+          <div dir="ltr" className="fixed left-14 top-2 flex flex-col items-start gap-0.5">
             <div className="flex items-baseline gap-0.5 leading-none">
               <span
                 className="font-display text-3xl sm:text-4xl font-black tabular-nums"

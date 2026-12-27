@@ -83,6 +83,9 @@ import {
   patchMainActivityJava,
   patchStylesXml,
 } from '../../scripts/configure-android.mjs';
+import { clampToRoadSpline } from './raceMapLoader.ts';
+import { validateGlbFileMeta } from './customSkinsStore.ts';
+import { generateLanRoomCode, normalizeLanRoomCode } from './lanMultiplayer.ts';
 
 test('createDefaultSaveData and sanitizeSaveData enforce bounds and defaults', () => {
   const def = createDefaultSaveData('بطل الساحة', '2026-12-08');
@@ -103,16 +106,16 @@ test('createDefaultSaveData and sanitizeSaveData enforce bounds and defaults', (
   assert.equal(sanitizeSaveData({ displayName: 'بطل الفاصوليا' }).displayName, 'بطل الساحة');
   assert.equal(dirty.coins, 0);
   assert.equal(dirty.gems, 1_000_000);
-  assert.ok(dirty.sk < SKINS.length && dirty.sk <= 30);
+  assert.ok(dirty.sk < SKINS.length && dirty.sk <= 60);
   assert.equal(dirty.sens, 2);
   assert.equal(dirty.df, 0);
   assert.ok(dirty.own.includes('sk0'));
   assert.ok(dirty.own.includes('sk1'));
 
   // Verify all cosmetic arrays fit strictly inside Firestore security rules index limits
-  assert.ok(SKINS.length - 1 <= 30, 'SKINS max index exceeds firestore rule <= 30');
-  assert.ok(HATS.length - 1 <= 20, 'HATS max index exceeds firestore rule <= 20');
-  assert.ok(TRAILS.length - 1 <= 20, 'TRAILS max index exceeds firestore rule <= 20');
+  assert.ok(SKINS.length - 1 <= 60, 'SKINS max index exceeds firestore rule <= 60');
+  assert.ok(HATS.length - 1 <= 30, 'HATS max index exceeds firestore rule <= 30');
+  assert.ok(TRAILS.length - 1 <= 30, 'TRAILS max index exceeds firestore rule <= 30');
   assert.ok(TRAILS.length >= 14, 'Expected expanded diverse TRAILS catalog');
   assert.ok(EMOTES.length >= 13, 'Expected expanded EMOTES catalog with uploaded music emotes');
   const swagEm = EMOTES.find((e) => e.style === 'swag');
@@ -121,8 +124,8 @@ test('createDefaultSaveData and sanitizeSaveData enforce bounds and defaults', (
   assert.equal(swagEm?.audioUrl, '/assets/emotes/emote_swag.mp3');
   assert.equal(hypeEm?.audioUrl, '/assets/emotes/emote_hype.mp3');
   assert.equal(ballTricksEm?.audioUrl, '/assets/emotes/emote_balltricks.mp3');
-  assert.ok(KARTS.length - 1 <= 20, 'KARTS max index exceeds firestore rule <= 20');
-  assert.ok(WEAPON_SKINS.length - 1 <= 20, 'WEAPON_SKINS max index exceeds firestore rule <= 20');
+  assert.ok(KARTS.length - 1 <= 30, 'KARTS max index exceeds firestore rule <= 30');
+  assert.ok(WEAPON_SKINS.length - 1 <= 30, 'WEAPON_SKINS max index exceeds firestore rule <= 30');
 });
 
 test('getLevelInfo computes level and progress percentage accurately', () => {
@@ -147,26 +150,26 @@ test('applyDailyInit increments login streak and resets expired challenges', () 
 
 test('shop purchase, gem economy, insufficient funds guard, and equip workflow', () => {
   const save = createDefaultSaveData('متسوق', '2026-12-08');
-  save.coins = 70;
-  save.gems = 10;
+  save.coins = 300;
+  save.gems = 110;
 
-  const failBuy = purchaseShopItem(save, 'sk', 3); // price 100
+  const failBuy = purchaseShopItem(save, 'sk', 3); // price 560
   assert.equal(failBuy.ok, false);
   assert.equal(failBuy.reason, 'insufficient_coins');
-  assert.equal(failBuy.data.coins, 70);
+  assert.equal(failBuy.data.coins, 300);
 
-  const okBuy = purchaseShopItem(save, 'sk', 1); // price 50
+  const okBuy = purchaseShopItem(save, 'sk', 1); // price 220
   assert.equal(okBuy.ok, true);
-  assert.equal(okBuy.data.coins, 20);
+  assert.equal(okBuy.data.coins, 80);
   assert.equal(okBuy.data.sk, 1);
   assert.ok(okBuy.data.own.includes('sk1'));
 
-  // Mythic gem purchase: dragon costs 12 gems -> fails with 10 gems, kart mythic costs 10 -> succeeds
-  const failGemBuy = purchaseShopItem(okBuy.data, 'sk', 8);
+  // Mythic gem purchase: dragon costs 110 gems, ice knight (sk13) costs 120 -> fails with 110 gems
+  const failGemBuy = purchaseShopItem(okBuy.data, 'sk', 13);
   assert.equal(failGemBuy.ok, false);
   assert.equal(failGemBuy.reason, 'insufficient_gems');
 
-  const okGemBuy = purchaseShopItem(okBuy.data, 'kt', 4);
+  const okGemBuy = purchaseShopItem(okBuy.data, 'kt', 4); // price 110 gems
   assert.equal(okGemBuy.ok, true);
   assert.equal(okGemBuy.data.gems, 0);
   assert.equal(okGemBuy.data.kt, 4);
@@ -189,17 +192,17 @@ test('shop purchase, gem economy, insufficient funds guard, and equip workflow',
 
 test('challenge events, claiming daily mission, and claiming achievements', () => {
   let save = createDefaultSaveData('محارب', '2026-12-08');
-  // Slot 0 in default is mission 0 ('goal', g: 3, r: 40)
-  save = recordChallengeEvent(save, 'goal', 3);
-  assert.equal(save.st.goal, 3);
-  assert.equal(save.ch.l[0].p, 3);
+  // Slot 0 in default is mission 0 ('goal', g: 4, r: 30)
+  save = recordChallengeEvent(save, 'goal', 4);
+  assert.equal(save.st.goal, 4);
+  assert.equal(save.ch.l[0].p, 4);
   assert.equal(countClaimableRewards(save), 1);
 
   const claimed = claimDailyChallenge(save, 0);
   assert.equal(claimed.ok, true);
-  assert.equal(claimed.rewardCoins, 40);
+  assert.equal(claimed.rewardCoins, 30);
   assert.equal(claimed.rewardXp, 20);
-  assert.equal(claimed.data.coins, save.coins + 40);
+  assert.equal(claimed.data.coins, save.coins + 30);
   assert.equal(claimed.data.xp, save.xp + 20);
   assert.equal(countClaimableRewards(claimed.data), 0);
 
@@ -608,8 +611,8 @@ test('KARTS and WEAPON_SKINS carry progression multipliers and Clash Squad mode 
 
 test('instant quest completion diffing, Claim All, and Quick Bounties (max 3/day)', () => {
   let save = createDefaultSaveData('تحدي', '2026-12-10');
-  // Default slots: 0=goal(3), 1=kill(5), 2=coins(50)
-  let res = recordChallengeEventWithDiff(save, 'goal', 2);
+  // Default slots: 0=goal(4, r=30), 1=kill(6, r=35), 2=coins(80, r=40)
+  let res = recordChallengeEventWithDiff(save, 'goal', 3);
   assert.deepEqual(res.newlyCompletedSlots, []);
   res = recordChallengeEventWithDiff(res.data, 'goal', 1);
   assert.deepEqual(res.newlyCompletedSlots, [0]);
@@ -618,18 +621,18 @@ test('instant quest completion diffing, Claim All, and Quick Bounties (max 3/day
   assert.deepEqual(res.newlyCompletedSlots, []);
 
   // Also complete coins quest and 5-win achievement
-  res = recordChallengeEventWithDiff(res.data, 'coins', 50);
+  res = recordChallengeEventWithDiff(res.data, 'coins', 80);
   assert.deepEqual(res.newlyCompletedSlots, [2]);
   let achPrep = res.data;
   for (let i = 0; i < 5; i++) {
     achPrep = recordChallengeEvent(achPrep, 'win_HEADBALL', 1);
   }
 
-  // Claim All sweeps 2 daily quests (40 + 60 coins = 100, +40 XP) + w5 achievement (+5 gems)
+  // Claim All sweeps 2 daily quests (30 + 40 coins = 70, +40 XP) + w5 achievement (+5 gems)
   const batch = claimAllRewards(achPrep);
   assert.equal(batch.ok, true);
   assert.equal(batch.claimedCount, 3);
-  assert.equal(batch.coinsAdded, 100);
+  assert.equal(batch.coinsAdded, 70);
   assert.equal(batch.gemsAdded, 5);
   assert.equal(batch.xpAdded, 40);
   assert.equal(countClaimableRewards(batch.data), 0);
@@ -899,9 +902,9 @@ test('squad helpers enforce max-4 size, Bot Mate filling, kick, ready toggle, an
   );
 });
 
-test('new starGirl/rockstar/yamalStar/blueRockstar skins, music emotes, and random owned goal song picker', () => {
-  assert.equal(SKINS.length, 28);
-  assert.ok(SKINS.length - 1 <= 30, 'SKINS must stay <= 30 for Firestore rules');
+test('new GLB skins (including cyberRabbit/footballer9/shadowNinja), GLB hats/weapons, and goal song picker', () => {
+  assert.equal(SKINS.length, 33);
+  assert.ok(SKINS.length - 1 <= 60, 'SKINS must stay <= 60 for Firestore rules');
   assert.equal(SKINS[24].tp, 'starGirl');
   assert.equal(SKINS[24].n, 'نجمة الساحة');
   assert.equal(SKINS[25].tp, 'rockstar');
@@ -910,9 +913,26 @@ test('new starGirl/rockstar/yamalStar/blueRockstar skins, music emotes, and rand
   assert.equal(SKINS[26].n, 'موهبة الملعب');
   assert.equal(SKINS[27].tp, 'blueRockstar');
   assert.equal(SKINS[27].n, 'روكستار الأزرق');
+  assert.equal(SKINS[28].tp, 'winterGirl');
+  assert.equal(SKINS[28].n, 'فتاة الشتاء');
+  assert.equal(SKINS[29].tp, 'tacticalAgent');
+  assert.equal(SKINS[29].n, 'العميل التكتيكي V2');
+  assert.equal(SKINS[30].tp, 'cyberRabbit');
+  assert.equal(SKINS[30].glbPath, '/models/skins/cyber_rabbit.glb');
+  assert.equal(SKINS[31].tp, 'footballer9');
+  assert.equal(SKINS[31].glbPath, '/models/skins/footballer_9_chibi_v2.glb');
+  assert.equal(SKINS[32].tp, 'shadowNinja');
+  assert.equal(SKINS[32].glbPath, '/models/skins/shadow_ninja.glb');
+  assert.equal(HATS.length, 17);
+  assert.ok(HATS.length - 1 <= 30, 'HATS must stay <= 30 for Firestore rules');
+  assert.equal(HATS[16].n, 'ماسك الدوج');
+  assert.equal(HATS[16].fitMode, 'fullMask');
+  assert.equal(WEAPON_SKINS.length, 21);
+  assert.ok(WEAPON_SKINS.length - 1 <= 30, 'WEAPON_SKINS must stay <= 30 for Firestore rules');
+  assert.equal(WEAPON_SKINS[15].glbWeaponName, 'L115_Awp');
 
   assert.equal(EMOTES.length, 18);
-  assert.ok(EMOTES.length - 1 <= 30, 'EMOTES must stay <= 30 for Firestore rules');
+  assert.ok(EMOTES.length - 1 <= 60, 'EMOTES must stay <= 60 for Firestore rules');
   assert.equal(EMOTES[13].style, 'alors');
   assert.equal(EMOTES[13].audioUrl, '/assets/emotes/emote_alors.mp3');
   assert.equal(EMOTES[14].style, 'festive');
@@ -987,4 +1007,33 @@ test('shopCatalog countdowns, cooldowns, lucky wheel odds/rolls, and duplicate c
   assert.equal(isOfferFullyOwned(starOffer, base.own), false);
   assert.equal(isOfferFullyOwned(starOffer, firstGrant.next.own), true);
 });
+
+test('clampToRoadSpline prevents kart escape, validateGlbFileMeta checks format/size, and LAN room codes normalize', () => {
+  const waypoints = [
+    { x: 0, z: 0 },
+    { x: 0, z: 20 },
+    { x: 0, z: 40 },
+  ];
+  const halfWidths = [10, 10, 10];
+  const clamped = clampToRoadSpline(25, 20, 12, 0, waypoints, halfWidths, 1.5);
+  assert.equal(clamped.hit, true);
+  assert.ok(clamped.x <= 8.5 + 1e-4, `expected clamped x <= 8.5, got ${clamped.x}`);
+  assert.ok(clamped.vx <= 0, 'outward velocity must be reflected/dampened inward');
+
+  const inside = clampToRoadSpline(3, 20, 2, 10, waypoints, halfWidths, 1.5);
+  assert.equal(inside.hit, false);
+  assert.equal(inside.x, 3);
+
+  assert.equal(validateGlbFileMeta('ninja.glb', 1024).ok, true);
+  assert.equal(validateGlbFileMeta('ninja.fbx', 1024).ok, false);
+  assert.equal(validateGlbFileMeta('empty.glb', 10).ok, false);
+  assert.equal(validateGlbFileMeta('huge.glb', 45 * 1024 * 1024).ok, false);
+
+  const generated = generateLanRoomCode(() => 0.35);
+  assert.match(generated, /^HERO-\d{2}$/);
+  assert.equal(normalizeLanRoomCode('hero-42'), 'HERO-42');
+  assert.equal(normalizeLanRoomCode('42'), 'HERO-42');
+  assert.equal(normalizeLanRoomCode('bad'), '');
+});
+
 

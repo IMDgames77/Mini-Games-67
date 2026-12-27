@@ -3,6 +3,8 @@ import { computeGoalAnthemEnvelope, type CrowdMatchDynamics } from './soccerNet'
 const GOAL_ANTHEM_URL = '/audio/goal-anthem.opus';
 const GOAL_ANTHEM_FALLBACK_URL =
   '/assets/aistudio/Zack_Editz___-_Treated_you_bad_hoodtrap_remix__michaeljackson_86056cb0.opus';
+const LOBBY_BGM_URL = '/assets/aistudio/Nexus_Lobby__e2e7ab30__6db8704a.mp3';
+const LOBBY_BGM_VOL_STORAGE_KEY = 'ba6_lobby_bgm_vol';
 
 const ANTHEM_CUES: ReadonlyArray<{ offset: number; duration: number }> = [
   { offset: 6.18, duration: 5.8 },
@@ -95,6 +97,19 @@ class SoundEngine {
   private anthemVolume = 0.82;
   private lastAnthemCueIdx = -1;
   private anthemDuckUntil = 0;
+  private lobbyBgmGain: GainNode | null = null;
+  private lobbyBgmFilter: BiquadFilterNode | null = null;
+  private lobbyBgmDucked = false;
+  private lobbyBgmRawPromise: Promise<ArrayBuffer | null> | null = null;
+  private lobbyBgmBuffer: AudioBuffer | null = null;
+  private lobbyBgmDecodePromise: Promise<AudioBuffer | null> | null = null;
+  private lobbyBgmSrc: AudioBufferSourceNode | null = null;
+  private lobbyBgmFallbackEl: HTMLAudioElement | null = null;
+  private lobbyBgmWanted = false;
+  private lobbyBgmSessionId = 0;
+  private lobbyBgmVolume = 0.48;
+  private lobbyBgmFailed = false;
+  private lobbyBgmLastRetryMs = 0;
 
   private clipRawPromises = new Map<SfxKey, Promise<ArrayBuffer | null>>();
   private clipBuffers = new Map<SfxKey, AudioBuffer>();
@@ -128,6 +143,14 @@ class SoundEngine {
 
   constructor() {
     if (typeof window !== 'undefined') {
+      try {
+        const storedVol = Number(window.localStorage.getItem(LOBBY_BGM_VOL_STORAGE_KEY));
+        if (Number.isFinite(storedVol) && storedVol >= 0 && storedVol <= 1) {
+          this.lobbyBgmVolume = storedVol;
+        }
+      } catch {
+        // Ignore storage errors
+      }
       const unlock = () => {
         const firstUnlock = !this.gestureUnlocked;
         this.gestureUnlocked = true;
@@ -141,10 +164,16 @@ class SoundEngine {
           this.pendingSoccerAudio = false;
           this.startSoccerAudio();
         }
+        if (this.lobbyBgmWanted && !this.lobbyBgmSrc && !this.lobbyBgmFallbackEl && this.enabled && !this.backgroundSuspended) {
+          this.startLobbyBgm();
+        }
       };
       window.addEventListener('pointerdown', unlock, { passive: true });
+      window.addEventListener('pointerup', unlock, { passive: true });
+      window.addEventListener('click', unlock, { passive: true });
       window.addEventListener('keydown', unlock, { passive: true });
       window.addEventListener('touchstart', unlock, { passive: true });
+      window.addEventListener('touchend', unlock, { passive: true });
     }
   }
 
@@ -168,8 +197,14 @@ class SoundEngine {
       this.stopSoccerAudio();
       this.stopGoalAnthem(0.05);
       this.stopEmoteTrack(0.05);
-    } else if (!this.backgroundSuspended && this.ctx && this.ctx.state === 'suspended' && this.hasUserGesture()) {
-      void this.ctx.resume().catch(() => {});
+      this.stopLobbyBgmInternal(0.08, false);
+    } else if (!this.backgroundSuspended) {
+      if (this.ctx && this.ctx.state === 'suspended' && this.hasUserGesture()) {
+        void this.ctx.resume().catch(() => {});
+      }
+      if (this.lobbyBgmWanted && this.hasUserGesture()) {
+        this.startLobbyBgm();
+      }
     }
   }
 
@@ -187,11 +222,17 @@ class SoundEngine {
     if (suspended) {
       this.stopGoalAnthem(0.05);
       this.stopEmoteTrack(0.05);
+      this.stopLobbyBgmInternal(0.05, false);
       if (this.ctx && this.ctx.state === 'running') {
         void this.ctx.suspend().catch(() => {});
       }
-    } else if (this.enabled && this.ctx && this.ctx.state === 'suspended' && this.hasUserGesture()) {
-      void this.ctx.resume().catch(() => {});
+    } else if (this.enabled) {
+      if (this.ctx && this.ctx.state === 'suspended' && this.hasUserGesture()) {
+        void this.ctx.resume().catch(() => {});
+      }
+      if (this.lobbyBgmWanted && this.hasUserGesture()) {
+        this.startLobbyBgm();
+      }
     }
   }
 
@@ -1614,23 +1655,345 @@ class SoundEngine {
     });
   }
 
-  tickLobbyBGM(elapsedTime: number, paused: boolean): void {
-    if (!this.enabled || this.backgroundSuspended || paused || this.emoteActiveUrl) return;
-    const duck = this.getDuckScale();
-    if (elapsedTime - this.bgmTimer > 0.19) {
-      this.bgmTimer = elapsedTime;
-      const step = this.bgmIndex++;
-      const mel = BGM_MELODY[step % BGM_MELODY.length];
-      if (mel > 0) {
-        this.tone(mel, 0.15, 'triangle', 0.02 * duck);
+  getLobbyBgmVolume(): number {
+    return this.lobbyBgmVolume;
+  }
+
+  setLobbyBgmVolume(volume: number): void {
+    const safe = Number.isFinite(volume) ? Math.max(0, Math.min(1, volume)) : 0.34;
+    this.lobbyBgmVolume = safe;
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(LOBBY_BGM_VOL_STORAGE_KEY, String(safe));
+      } catch {
+        // Ignore storage errors
       }
-      if (step % 2 === 0) {
-        const bass = BGM_BASS[(step >> 1) % BGM_BASS.length];
-        if (bass > 0) {
-          this.tone(bass, 0.2, 'sine', 0.028 * duck);
+    }
+    this.applyLobbyBgmTarget(0.12);
+  }
+
+  private getLobbyBgmTargetGain(): number {
+    if (!this.enabled || this.backgroundSuspended || !this.lobbyBgmWanted) return 0;
+    const duckScale = this.lobbyBgmDucked ? 0.45 : 1;
+    const emoteScale = this.emoteActiveUrl ? 0.04 : 1;
+    return Math.max(0, Math.min(1, this.lobbyBgmVolume * duckScale * emoteScale * this.getDuckScale()));
+  }
+
+  private applyLobbyBgmTarget(tau = 0.14): void {
+    const targetGain = this.getLobbyBgmTargetGain();
+    const targetFreq = this.lobbyBgmDucked ? 1000 : 16000;
+    if (this.ctx && this.lobbyBgmFilter && this.lobbyBgmGain) {
+      const now = this.ctx.currentTime;
+      try {
+        this.lobbyBgmFilter.frequency.cancelScheduledValues(now);
+        this.lobbyBgmFilter.frequency.setTargetAtTime(targetFreq, now, tau);
+        this.lobbyBgmGain.gain.cancelScheduledValues(now);
+        this.lobbyBgmGain.gain.setTargetAtTime(Math.max(0.0001, targetGain), now, tau);
+      } catch {
+        this.lobbyBgmFilter.frequency.value = targetFreq;
+        this.lobbyBgmGain.gain.value = targetGain;
+      }
+    }
+    if (this.lobbyBgmFallbackEl) {
+      try {
+        this.lobbyBgmFallbackEl.volume = Math.max(0, Math.min(1, targetGain));
+      } catch {
+        // Ignore
+      }
+    }
+  }
+
+  private ensureLobbyBgmBus(ctx: AudioContext): { gain: GainNode; filter: BiquadFilterNode } {
+    if (!this.lobbyBgmGain || !this.lobbyBgmFilter) {
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = this.lobbyBgmDucked ? 1000 : 16000;
+      filter.Q.value = 0.7;
+      const gain = ctx.createGain();
+      gain.gain.value = 0.0001;
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      this.lobbyBgmFilter = filter;
+      this.lobbyBgmGain = gain;
+    }
+    return { gain: this.lobbyBgmGain, filter: this.lobbyBgmFilter };
+  }
+
+  private preloadLobbyBgm(ctx?: AudioContext | null): Promise<AudioBuffer | null> {
+    if (typeof window === 'undefined' || this.lobbyBgmFailed) return Promise.resolve(null);
+    if (this.lobbyBgmBuffer) return Promise.resolve(this.lobbyBgmBuffer);
+    if (!this.lobbyBgmRawPromise) {
+      this.lobbyBgmRawPromise = fetch(LOBBY_BGM_URL)
+        .then((res) => (res.ok ? res.arrayBuffer() : null))
+        .catch(() => null);
+    }
+    if (!ctx) return Promise.resolve(null);
+    if (!this.lobbyBgmDecodePromise) {
+      this.lobbyBgmDecodePromise = this.lobbyBgmRawPromise
+        .then((arr) => (arr ? ctx.decodeAudioData(arr.slice(0)) : null))
+        .then((decoded) => {
+          if (decoded) {
+            this.lobbyBgmBuffer = decoded;
+          } else {
+            this.lobbyBgmFailed = true;
+          }
+          return decoded;
+        })
+        .catch(() => {
+          this.lobbyBgmFailed = true;
+          return null;
+        });
+    }
+    return this.lobbyBgmDecodePromise;
+  }
+
+  startLobbyBgm(): void {
+    this.lobbyBgmWanted = true;
+    if (!this.enabled || this.backgroundSuspended) return;
+    if (!this.hasUserGesture()) {
+      void this.preloadLobbyBgm(null);
+      return;
+    }
+    if (this.lobbyBgmSrc || this.lobbyBgmFallbackEl) {
+      this.applyLobbyBgmTarget(0.18);
+      return;
+    }
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    const session = ++this.lobbyBgmSessionId;
+    const playDecoded = (buf: AudioBuffer) => {
+      if (
+        session !== this.lobbyBgmSessionId ||
+        !this.lobbyBgmWanted ||
+        !this.enabled ||
+        this.backgroundSuspended ||
+        this.lobbyBgmSrc
+      ) {
+        return;
+      }
+      try {
+        const startPlayback = () => {
+          if (
+            session !== this.lobbyBgmSessionId ||
+            !this.lobbyBgmWanted ||
+            !this.enabled ||
+            this.backgroundSuspended ||
+            this.lobbyBgmSrc
+          ) {
+            return;
+          }
+          const { filter, gain } = this.ensureLobbyBgmBus(ctx);
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+          src.loop = true;
+          src.connect(filter);
+          const now = ctx.currentTime;
+          const target = Math.max(0.0001, this.getLobbyBgmTargetGain());
+          gain.gain.cancelScheduledValues(now);
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.linearRampToValueAtTime(target, now + 0.65);
+          filter.frequency.setValueAtTime(this.lobbyBgmDucked ? 1000 : 16000, now);
+          src.start(now, 0);
+          src.onended = () => {
+            if (this.lobbyBgmSrc === src) {
+              this.lobbyBgmSrc = null;
+            }
+          };
+          this.lobbyBgmSrc = src;
+        };
+
+        if (ctx.state === 'suspended') {
+          let settled = false;
+          const fallbackTimer = window.setTimeout(() => {
+            if (!settled && ctx.state !== 'running' && !this.lobbyBgmSrc) {
+              settled = true;
+              this.startLobbyBgmHtmlFallback(session);
+            }
+          }, 380);
+          void ctx
+            .resume()
+            .then(() => {
+              window.clearTimeout(fallbackTimer);
+              if (!settled && ctx.state === 'running') {
+                settled = true;
+                startPlayback();
+              } else if (!settled) {
+                settled = true;
+                this.startLobbyBgmHtmlFallback(session);
+              }
+            })
+            .catch(() => {
+              window.clearTimeout(fallbackTimer);
+              if (!settled) {
+                settled = true;
+                this.startLobbyBgmHtmlFallback(session);
+              }
+            });
+        } else {
+          startPlayback();
+        }
+      } catch {
+        this.startLobbyBgmHtmlFallback(session);
+      }
+    };
+
+    if (this.lobbyBgmBuffer) {
+      playDecoded(this.lobbyBgmBuffer);
+      return;
+    }
+
+    if (this.lobbyBgmFailed) {
+      const nowMs = Date.now();
+      if (nowMs - this.lobbyBgmLastRetryMs > 6000) {
+        this.lobbyBgmLastRetryMs = nowMs;
+        this.lobbyBgmFailed = false;
+        this.lobbyBgmRawPromise = null;
+        this.lobbyBgmDecodePromise = null;
+      } else {
+        this.startLobbyBgmHtmlFallback(session);
+        return;
+      }
+    }
+
+    void this.preloadLobbyBgm(ctx).then((decoded) => {
+      if (session !== this.lobbyBgmSessionId || !this.lobbyBgmWanted) return;
+      if (decoded) {
+        playDecoded(decoded);
+      } else {
+        this.startLobbyBgmHtmlFallback(session);
+      }
+    });
+  }
+
+  private startLobbyBgmHtmlFallback(session: number): void {
+    if (
+      typeof window === 'undefined' ||
+      session !== this.lobbyBgmSessionId ||
+      !this.lobbyBgmWanted ||
+      !this.enabled ||
+      this.backgroundSuspended ||
+      this.lobbyBgmFallbackEl ||
+      this.lobbyBgmSrc
+    ) {
+      return;
+    }
+    try {
+      const el = new Audio(LOBBY_BGM_URL);
+      el.loop = true;
+      el.preload = 'auto';
+      el.volume = this.getLobbyBgmTargetGain();
+      this.lobbyBgmFallbackEl = el;
+      void el.play().catch(() => {
+        if (this.lobbyBgmFallbackEl === el) {
+          this.lobbyBgmFallbackEl = null;
+        }
+      });
+    } catch {
+      this.lobbyBgmFallbackEl = null;
+    }
+  }
+
+  private stopLobbyBgmInternal(fadeSec = 0.2, clearWanted = true): void {
+    if (clearWanted) this.lobbyBgmWanted = false;
+    this.lobbyBgmSessionId++;
+
+    if (this.lobbyBgmFallbackEl) {
+      const el = this.lobbyBgmFallbackEl;
+      this.lobbyBgmFallbackEl = null;
+      try {
+        el.pause();
+        el.src = '';
+      } catch {
+        // Ignore
+      }
+    }
+
+    if (this.lobbyBgmSrc) {
+      const src = this.lobbyBgmSrc;
+      const gain = this.lobbyBgmGain;
+      this.lobbyBgmSrc = null;
+      if (this.ctx && gain) {
+        try {
+          const now = this.ctx.currentTime;
+          const safeFade = Math.max(0.03, fadeSec);
+          gain.gain.cancelScheduledValues(now);
+          gain.gain.setValueAtTime(Math.max(0.0001, gain.gain.value), now);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + safeFade);
+          src.stop(now + safeFade + 0.03);
+        } catch {
+          try {
+            src.stop();
+            src.disconnect();
+          } catch {
+            // Ignore already-stopped source
+          }
         }
       } else {
-        this.noise(0.022, 4200, 0.008 * duck);
+        try {
+          src.stop();
+          src.disconnect();
+        } catch {
+          // Ignore already-stopped source
+        }
+      }
+    }
+  }
+
+  stopLobbyBgm(fadeSec = 0.2): void {
+    this.stopLobbyBgmInternal(fadeSec, true);
+  }
+
+  /** Smoothly ducks and low-pass filters lobby background music while Shop/Vault/Profile modals are open. */
+  setLobbyBgmDucked(ducked: boolean): void {
+    this.lobbyBgmDucked = ducked;
+    this.applyLobbyBgmTarget(0.14);
+  }
+
+  private playLobbyBusTone(freq: number, dur: number, type: OscillatorType, vol: number): void {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const { filter } = this.ensureLobbyBgmBus(this.ctx);
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(vol, now + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    osc.connect(g);
+    g.connect(filter);
+    osc.start(now);
+    osc.stop(now + dur + 0.02);
+  }
+
+  tickLobbyBGM(elapsedTime: number, paused: boolean): void {
+    if (!this.enabled || this.backgroundSuspended || paused) {
+      return;
+    }
+    if (this.ctx && this.ctx.state === 'suspended' && this.hasUserGesture()) {
+      void this.ctx.resume().catch(() => {});
+    }
+    if (!this.lobbyBgmSrc && !this.lobbyBgmFallbackEl) {
+      this.startLobbyBgm();
+    } else if (this.lobbyBgmGain || this.lobbyBgmFallbackEl) {
+      // Keep volume smoothly synced with active emote state
+      if (elapsedTime - this.bgmTimer > 0.25) {
+        this.bgmTimer = elapsedTime;
+        this.applyLobbyBgmTarget(0.15);
+      }
+      return;
+    }
+    // Gentle silent fallback only if the MP3 file genuinely failed to fetch/decode and HTMLAudio is unavailable
+    if (this.lobbyBgmFailed && !this.lobbyBgmFallbackEl && !this.emoteActiveUrl && this.ctx?.state === 'running') {
+      const duck = this.getDuckScale();
+      if (elapsedTime - this.bgmTimer > 0.38) {
+        this.bgmTimer = elapsedTime;
+        const step = this.bgmIndex++;
+        const bass = BGM_BASS[(step >> 1) % BGM_BASS.length];
+        if (bass > 0 && step % 2 === 0) {
+          this.playLobbyBusTone(bass, 0.28, 'sine', 0.012 * duck);
+        }
       }
     }
   }

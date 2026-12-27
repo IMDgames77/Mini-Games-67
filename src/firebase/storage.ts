@@ -176,6 +176,27 @@ export async function loadOrCreateCloudProfile(
     await saveCloudProfile(user.uid, merged);
   } else {
     persistLocalSave(cloudClean);
+    // Ensure returning players always appear in leaderboard & player search
+    try {
+      await setDoc(
+        doc(db, 'leaderboard', user.uid),
+        {
+          uid: user.uid,
+          displayName: cloudClean.displayName,
+          sk: cloudClean.sk,
+          hat: cloudClean.hat,
+          xp: cloudClean.xp,
+          wins: cloudClean.st.win,
+          goals: cloudClean.st.goal,
+          kills: cloudClean.st.kill,
+          isPublic: true,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+    } catch {
+      // Non-fatal on transient offline state
+    }
   }
   return changed ? merged : cloudClean;
 }
@@ -188,33 +209,48 @@ export async function saveCloudProfile(uid: string, data: PlayerSaveData): Promi
   const playerRef = doc(db, 'players', uid);
   const lbRef = doc(db, 'leaderboard', uid);
 
+  const profilePayload = {
+    displayName: clean.displayName,
+    coins: clean.coins,
+    gems: clean.gems,
+    xp: clean.xp,
+    sk: clean.sk,
+    hat: clean.hat,
+    tr: clean.tr,
+    kt: clean.kt,
+    wp: clean.wp,
+    own: clean.own,
+    snd: clean.snd,
+    gq: clean.gq,
+    sens: clean.sens,
+    df: clean.df,
+    st: clean.st,
+    ac: clean.ac,
+    ch: clean.ch,
+    lg: clean.lg,
+    soccerStreak: clean.soccerStreak ?? 0,
+    soccerArena: clean.soccerArena ?? 'classic',
+    controllerCfg: clean.controllerCfg,
+    updatedAt: serverTimestamp(),
+  };
+
   try {
-    await updateDoc(playerRef, {
-      displayName: clean.displayName,
-      coins: clean.coins,
-      gems: clean.gems,
-      xp: clean.xp,
-      sk: clean.sk,
-      hat: clean.hat,
-      tr: clean.tr,
-      kt: clean.kt,
-      wp: clean.wp,
-      own: clean.own,
-      snd: clean.snd,
-      gq: clean.gq,
-      sens: clean.sens,
-      df: clean.df,
-      st: clean.st,
-      ac: clean.ac,
-      ch: clean.ch,
-      lg: clean.lg,
-      soccerStreak: clean.soccerStreak ?? 0,
-      soccerArena: clean.soccerArena ?? 'classic',
-      controllerCfg: clean.controllerCfg,
-      updatedAt: serverTimestamp(),
-    });
+    await updateDoc(playerRef, profilePayload);
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, playerPath);
+    const code = (error as { code?: string } | null)?.code;
+    if (code === 'not-found') {
+      try {
+        await setDoc(playerRef, {
+          ...profilePayload,
+          uid,
+          createdAt: serverTimestamp(),
+        });
+      } catch (createErr) {
+        handleFirestoreError(createErr, OperationType.CREATE, playerPath);
+      }
+    } else {
+      handleFirestoreError(error, OperationType.UPDATE, playerPath);
+    }
   }
 
   try {
@@ -239,18 +275,19 @@ export async function saveCloudProfile(uid: string, data: PlayerSaveData): Promi
   }
 }
 
-export async function fetchLeaderboard(maxRows = 12): Promise<LeaderboardRow[]> {
+export async function fetchLeaderboard(maxRows = 100): Promise<LeaderboardRow[]> {
   if (!auth.currentUser) return [];
   const path = 'leaderboard';
+  const safeLimit = Math.max(1, Math.min(100, Math.floor(maxRows)));
   try {
+    // Query without compound orderBy so missing composite indexes never hide new accounts
     const q = query(
       collection(db, path),
       where('isPublic', '==', true),
-      orderBy('xp', 'desc'),
-      limit(maxRows)
+      limit(100)
     );
     const snap = await getDocs(q);
-    return snap.docs.map((d) => {
+    const rows: LeaderboardRow[] = snap.docs.map((d) => {
       const val = d.data();
       return {
         uid: String(val.uid || d.id),
@@ -263,6 +300,8 @@ export async function fetchLeaderboard(maxRows = 12): Promise<LeaderboardRow[]> 
         kills: Number(val.kills || 0),
       };
     });
+    rows.sort((a, b) => b.xp - a.xp || b.wins - a.wins);
+    return rows.slice(0, safeLimit);
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }

@@ -7,7 +7,15 @@ import {
   isCapacitorNative,
   notifyNativeAppReady,
 } from './native/capacitorBridge.ts';
+import {preloadBuiltInGlbSkins} from './game/glbRigAdapter.ts';
+import {preloadBuiltInGlbHats} from './game/glbHatAdapter.ts';
+import {loadWeaponPack} from './game/glbWeaponAdapter.ts';
 import './index.css';
+
+// Preload rigged GLB skins, hats/masks, and weapon pack in the background so all modes animate seamlessly
+void preloadBuiltInGlbSkins();
+void preloadBuiltInGlbHats();
+void loadWeaponPack();
 
 // Immediately confirm bundle readiness & lock immersive landscape when running inside Capacitor APK
 void notifyNativeAppReady();

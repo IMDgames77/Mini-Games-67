@@ -26,6 +26,14 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
+    function isAdmin() {
+      return isVerified() && (
+        ('email' in request.auth.token &&
+          request.auth.token.email == 'kzamiamericain@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
     function isValidStats(st) {
       return st is map &&
         st.keys().hasAll(['goal', 'kill', 'win', 'play', 'rcoin']) &&
@@ -86,12 +94,12 @@ service cloud.firestore {
         data.coins is int && data.coins >= 0 && data.coins <= 10000000 &&
         data.gems is int && data.gems >= 0 && data.gems <= 1000000 &&
         data.xp is int && data.xp >= 0 && data.xp <= 10000000 &&
-        data.sk is int && data.sk >= 0 && data.sk <= 30 &&
-        data.hat is int && data.hat >= 0 && data.hat <= 20 &&
-        data.tr is int && data.tr >= 0 && data.tr <= 20 &&
-        data.kt is int && data.kt >= 0 && data.kt <= 20 &&
-        data.wp is int && data.wp >= 0 && data.wp <= 20 &&
-        data.own is list && data.own.size() >= 1 && data.own.size() <= 120 && data.own[0] is string &&
+        data.sk is int && data.sk >= 0 && data.sk <= 60 &&
+        data.hat is int && data.hat >= 0 && data.hat <= 30 &&
+        data.tr is int && data.tr >= 0 && data.tr <= 30 &&
+        data.kt is int && data.kt >= 0 && data.kt <= 30 &&
+        data.wp is int && data.wp >= 0 && data.wp <= 30 &&
+        data.own is list && data.own.size() >= 1 && data.own.size() <= 180 && data.own[0] is string &&
         data.snd is int && (data.snd == 0 || data.snd == 1) &&
         data.gq is int && (data.gq == 0 || data.gq == 1) &&
         (data.sens is int || data.sens is float) && data.sens >= 0.4 && data.sens <= 2.0 &&
@@ -114,8 +122,8 @@ service cloud.firestore {
         ]) &&
         data.uid is string && isValidId(data.uid) && data.uid == request.auth.uid &&
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
-        data.sk is int && data.sk >= 0 && data.sk <= 30 &&
-        data.hat is int && data.hat >= 0 && data.hat <= 20 &&
+        data.sk is int && data.sk >= 0 && data.sk <= 60 &&
+        data.hat is int && data.hat >= 0 && data.hat <= 30 &&
         data.xp is int && data.xp >= 0 && data.xp <= 10000000 &&
         data.wins is int && data.wins >= 0 && data.wins <= 1000000 &&
         data.goals is int && data.goals >= 0 && data.goals <= 1000000 &&
@@ -153,10 +161,10 @@ service cloud.firestore {
         (data.guestUid == null || (data.guestUid is string && isValidId(data.guestUid))) &&
         data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 40 &&
         data.guestName is string && data.guestName.size() <= 40 &&
-        data.hostSk is int && data.hostSk >= 0 && data.hostSk <= 30 &&
-        data.hostHat is int && data.hostHat >= 0 && data.hostHat <= 20 &&
-        data.guestSk is int && data.guestSk >= 0 && data.guestSk <= 30 &&
-        data.guestHat is int && data.guestHat >= 0 && data.guestHat <= 20 &&
+        data.hostSk is int && data.hostSk >= 0 && data.hostSk <= 60 &&
+        data.hostHat is int && data.hostHat >= 0 && data.hostHat <= 30 &&
+        data.guestSk is int && data.guestSk >= 0 && data.guestSk <= 60 &&
+        data.guestHat is int && data.guestHat >= 0 && data.guestHat <= 30 &&
         data.state is map && data.state.keys().size() <= 28 &&
         data.guestInput is map && data.guestInput.keys().size() <= 14 &&
         (!('rtcOffer' in data) || data.rtcOffer == null || (data.rtcOffer is string && data.rtcOffer.size() <= 4096)) &&
@@ -193,7 +201,7 @@ service cloud.firestore {
 
     match /leaderboard/{playerId} {
       allow get: if isSignedIn() && isValidId(playerId);
-      allow list: if isSignedIn() && resource.data.isPublic == true;
+      allow list: if isSignedIn() && (resource.data.isPublic == true || isAdmin());
       allow create: if isVerified() &&
         isValidId(playerId) &&
         playerId == request.auth.uid &&
@@ -269,8 +277,8 @@ service cloud.firestore {
         listVal[0].keys().hasOnly(['uid', 'displayName', 'sk', 'hat', 'ready', 'isBot', 'isHost', 'slotIndex']) &&
         listVal[0].uid is string && listVal[0].uid.size() >= 1 && listVal[0].uid.size() <= 128 &&
         listVal[0].displayName is string && listVal[0].displayName.size() >= 1 && listVal[0].displayName.size() <= 40 &&
-        listVal[0].sk is int && listVal[0].sk >= 0 && listVal[0].sk <= 30 &&
-        listVal[0].hat is int && listVal[0].hat >= 0 && listVal[0].hat <= 20 &&
+        listVal[0].sk is int && listVal[0].sk >= 0 && listVal[0].sk <= 60 &&
+        listVal[0].hat is int && listVal[0].hat >= 0 && listVal[0].hat <= 30 &&
         listVal[0].ready is bool &&
         listVal[0].isBot is bool &&
         listVal[0].isHost is bool &&
@@ -283,7 +291,7 @@ service cloud.firestore {
         em.keys().hasAll(['uid', 'emoteIdx', 'startedAtMs']) &&
         em.keys().hasOnly(['uid', 'emoteIdx', 'startedAtMs', 'instanceId']) &&
         em.uid is string && isValidId(em.uid) &&
-        em.emoteIdx is int && em.emoteIdx >= 0 && em.emoteIdx <= 30 &&
+        em.emoteIdx is int && em.emoteIdx >= 0 && em.emoteIdx <= 60 &&
         (em.startedAtMs is int || em.startedAtMs is float) && em.startedAtMs >= 0 &&
         (!('instanceId' in em) || (em.instanceId is string && em.instanceId.size() <= 64))
       );
@@ -348,21 +356,23 @@ service cloud.firestore {
         isValidId(squadId) &&
         isValidSquad(incoming(), squadId) &&
         incoming().squadId == existing().squadId &&
-        incoming().hostUid == existing().hostUid &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
-          // Host managing members, ready flags, emotes, or instant match launch
+          // Host managing members, ready flags, emotes, host migration, or instant match launch
           (request.auth.uid == existing().hostUid &&
+            incoming().hostUid in incoming().memberUids &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'memberUids', 'members', 'activeEmote', 'pendingLaunch', 'updatedAt'
+              'hostUid', 'memberUids', 'members', 'activeEmote', 'pendingLaunch', 'updatedAt'
             ])) ||
-          // Existing member updating own ready status or broadcasting emote
+          // Existing member updating own ready status, leaving, or broadcasting emote
           (request.auth.uid in existing().memberUids &&
+            incoming().hostUid == existing().hostUid &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'memberUids', 'members', 'activeEmote', 'updatedAt'
             ])) ||
-          // Invited player joining squad (must add own uid)
+          // Invited or direct-joining player entering open squad (must add own uid)
           (request.auth.uid in incoming().memberUids &&
+            incoming().hostUid == existing().hostUid &&
             !(request.auth.uid in existing().memberUids) &&
             existing().memberUids.size() < 4 &&
             incoming().diff(existing()).affectedKeys().hasOnly([
@@ -399,6 +409,120 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
       allow delete: if isVerified() && isValidId(inviteId) &&
         (request.auth.uid == existing().fromUid || request.auth.uid == existing().toUid);
+    }
+
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && request.auth.uid == adminUid;
+      allow list, write: if false;
+    }
+
+    match /appConfig/{docId} {
+      allow get: if docId == 'catalogOverrides';
+      allow list: if false;
+      allow create, update: if isAdmin() &&
+        docId == 'catalogOverrides' &&
+        incoming().keys().hasAll(['version', 'items', 'updatedAtIso', 'updatedByUid', 'updatedAt']) &&
+        incoming().keys().hasOnly(['version', 'items', 'updatedAtIso', 'updatedByUid', 'updatedAt']) &&
+        incoming().version == 1 &&
+        incoming().items is map &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /moderation/{targetUid} {
+      allow get: if isSignedIn() && isValidId(targetUid) &&
+        (request.auth.uid == targetUid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() &&
+        isValidId(targetUid) &&
+        incoming().keys().hasAll(['uid', 'banned', 'reason', 'bannedUntilMs', 'updatedByUid', 'updatedAt']) &&
+        incoming().keys().hasOnly(['uid', 'banned', 'reason', 'bannedUntilMs', 'wipeRequestedAtMs', 'updatedByUid', 'updatedAt']) &&
+        incoming().uid == targetUid &&
+        incoming().banned is bool &&
+        incoming().reason is string && incoming().reason.size() <= 240 &&
+        (incoming().bannedUntilMs is int || incoming().bannedUntilMs is float) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(targetUid);
+    }
+
+    function isValidFriendRequest(data, reqId) {
+      return data.keys().hasAll([
+          'requestId', 'fromUid', 'fromName', 'fromSk', 'fromHat',
+          'toUid', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'requestId', 'fromUid', 'fromName', 'fromSk', 'fromHat',
+          'toUid', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.requestId == reqId &&
+        data.fromUid is string && isValidId(data.fromUid) &&
+        data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 40 &&
+        data.fromSk is int && data.fromSk >= 0 && data.fromSk <= 60 &&
+        data.fromHat is int && data.fromHat >= 0 && data.fromHat <= 30 &&
+        data.toUid is string && isValidId(data.toUid) &&
+        data.status in ['pending', 'accepted', 'declined'];
+    }
+
+    match /friendRequests/{reqId} {
+      allow get: if isSignedIn() && isValidId(reqId) &&
+        (request.auth.uid == existing().fromUid || request.auth.uid == existing().toUid);
+      allow list: if isSignedIn() &&
+        (resource.data.toUid == request.auth.uid || resource.data.fromUid == request.auth.uid);
+      allow create: if isVerified() &&
+        isValidId(reqId) &&
+        isValidFriendRequest(incoming(), reqId) &&
+        incoming().fromUid == request.auth.uid &&
+        incoming().toUid != request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(reqId) &&
+        isValidFriendRequest(incoming(), reqId) &&
+        incoming().requestId == existing().requestId &&
+        incoming().fromUid == existing().fromUid &&
+        incoming().toUid == existing().toUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        request.auth.uid == existing().toUid &&
+        existing().status == 'pending' &&
+        incoming().status in ['accepted', 'declined'] &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(reqId) &&
+        (request.auth.uid == existing().fromUid || request.auth.uid == existing().toUid);
+    }
+
+    match /presence/{playerId} {
+      allow get, list: if isSignedIn();
+      allow create, update: if isSignedIn() &&
+        isValidId(playerId) &&
+        playerId == request.auth.uid &&
+        incoming().keys().hasAll(['uid', 'status', 'lastSeenMs', 'updatedAt']) &&
+        incoming().keys().hasOnly(['uid', 'status', 'mode', 'squadId', 'lastSeenMs', 'updatedAt']) &&
+        incoming().uid == request.auth.uid &&
+        incoming().status in ['online', 'in_match', 'in_squad', 'offline'] &&
+        (!('mode' in incoming()) || (incoming().mode is string && incoming().mode.size() <= 32)) &&
+        (!('squadId' in incoming()) || incoming().squadId == null || (incoming().squadId is string && isValidId(incoming().squadId))) &&
+        (incoming().lastSeenMs is int || incoming().lastSeenMs is float) &&
+        incoming().updatedAt == request.time;
+      allow delete: if isSignedIn() && isValidId(playerId) && playerId == request.auth.uid;
+    }
+
+    match /playerLikes/{targetUid}/voters/{voterUid} {
+      allow get, list: if isSignedIn() && isValidId(targetUid);
+      allow create: if isVerified() &&
+        isValidId(targetUid) &&
+        isValidId(voterUid) &&
+        voterUid == request.auth.uid &&
+        targetUid != request.auth.uid &&
+        incoming().keys().hasAll(['voterUid', 'createdAt']) &&
+        incoming().keys().hasOnly(['voterUid', 'createdAt']) &&
+        incoming().voterUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(targetUid) && isValidId(voterUid) && voterUid == request.auth.uid;
     }
   }
 }

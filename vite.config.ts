@@ -114,12 +114,40 @@ export default defineConfig(({command}) => {
               handler: 'NetworkOnly',
             },
             {
-              urlPattern: /\/(audio|assets\/aistudio)\/.*\.(mp3|opus)$/i,
+              urlPattern: /\/(audio|assets\/emotes|assets\/aistudio)\/.*\.(mp3|opus|wav|ogg)$/i,
               handler: 'CacheFirst',
               options: {
                 cacheName: 'game-audio-cache',
                 expiration: {
-                  maxEntries: 24,
+                  maxEntries: 64,
+                  maxAgeSeconds: 60 * 60 * 24 * 90,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              urlPattern: /\/models\/.*\.(glb|gltf|bin)$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'game-models-cache',
+                expiration: {
+                  maxEntries: 48,
+                  maxAgeSeconds: 60 * 60 * 24 * 90,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              urlPattern: /\/assets\/aistudio\/.*\.(jpg|jpeg|png|webp)$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'game-media-cache',
+                expiration: {
+                  maxEntries: 48,
                   maxAgeSeconds: 60 * 60 * 24 * 90,
                 },
                 cacheableResponse: {

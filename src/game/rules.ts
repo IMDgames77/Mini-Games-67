@@ -24,7 +24,7 @@ export interface SkinItem {
   p: number;
   gemPrice?: number;
   glbPath?: string;
-  rigProfile?: 'standard' | 'stylized';
+  rigProfile?: 'standard' | 'stylized' | 'mixamo' | 'soccerBoy';
   fallbackProcedural?: boolean;
 }
 
@@ -42,6 +42,8 @@ export interface WeaponSkinItem {
   spreadMul?: number;
   statDmg?: number;
   statStability?: number;
+  glbWeaponName?: string;
+  effect?: 'none' | 'glow' | 'neon' | 'fire' | 'ice' | 'gold';
 }
 
 export interface BasicCosmeticItem {
@@ -50,6 +52,8 @@ export interface BasicCosmeticItem {
   p: number;
   gemPrice?: number;
   c: number;
+  glbPath?: string;
+  fitMode?: 'cap' | 'crown' | 'wizard' | 'fullMask';
   speedMul?: number;
   nitroMul?: number;
   handlingMul?: number;
@@ -60,61 +64,82 @@ export interface BasicCosmeticItem {
 
 export const SKINS: SkinItem[] = [
   { c: 0xff5252, n: 'فايبر الأحمر', tp: 'b', r: 'common', p: 0 },
-  { c: 0x0284c7, n: 'فتى التيربو', tp: 'b', r: 'common', p: 50 },
-  { c: 0x16a34a, n: 'نجم الملعب', tp: 'b', r: 'rare', p: 80 },
-  { c: 0x00897b, n: 'المتحدي 456', tp: 'p456', r: 'rare', p: 100 },
-  { c: 0xdc143c, n: 'الحارس المقنّع', tp: 'guard', r: 'epic', p: 150 },
-  { c: 0xffd740, n: 'الإمبراطور الذهبي', tp: 'b', r: 'legend', p: 200 },
-  { c: 0xb88655, n: 'كابيبارا', tp: 'capy', r: 'legend', p: 220 },
-  { c: 0xffeb3b, n: 'رجل الموزة', tp: 'banana', r: 'legend', p: 240 },
-  { c: 0xff3d00, n: 'تنين النار', tp: 'dragon', r: 'mythic', p: 0, gemPrice: 12 },
-  { c: 0x263238, n: 'سيد الظلال', tp: 'ninja', r: 'epic', p: 160 },
-  { c: 0xffffff, n: 'باندا', tp: 'panda', r: 'rare', p: 110 },
-  { c: 0x90a4ae, n: 'روبوت', tp: 'robot', r: 'legend', p: 260 },
-  { c: 0xb71c1c, n: 'كابتن قرصان', tp: 'pirate', r: 'epic', p: 175 },
-  { c: 0x4dd0e1, n: 'فارس جليدي', tp: 'valkyrie', r: 'mythic', p: 0, gemPrice: 14 },
-  { c: 0xe11d48, n: 'ساموراي النيون', tp: 'samurai', r: 'epic', p: 195 },
-  { c: 0xf8fafc, n: 'رائد الفضاء', tp: 'astronaut', r: 'legend', p: 250 },
-  { c: 0x7c3aed, n: 'ساحر الظل', tp: 'wizard', r: 'mythic', p: 0, gemPrice: 15 },
-  { c: 0x0ea5e9, n: 'متسابق التيربو', tp: 'racer', r: 'rare', p: 130 },
-  { c: 0x8b6f47, n: 'كوماندوز الصحراء', tp: 'commando', r: 'rare', p: 115 },
-  { c: 0x38bdf8, n: 'الشبح التكتيكي', tp: 'ghost', r: 'epic', p: 185 },
-  { c: 0xf59e0b, n: 'الفرعون الذهبي', tp: 'pharaoh', r: 'legend', p: 275 },
-  { c: 0x06b6d4, n: 'فارس السايبر', tp: 'cyber', r: 'mythic', p: 0, gemPrice: 13 },
-  { c: 0x6366f1, n: 'كابتن الميكا', tp: 'mecha', r: 'legend', p: 290 },
-  { c: 0xa855f7, n: 'نمر الظل', tp: 'panther', r: 'mythic', p: 0, gemPrice: 16 },
-  { c: 0x9ca3af, n: 'نجمة الساحة', tp: 'starGirl', r: 'legend', p: 0, gemPrice: 12, glbPath: '/models/skins/stadium_star.glb', rigProfile: 'stylized', fallbackProcedural: true },
-  { c: 0x18181b, n: 'فتى الروكستار', tp: 'rockstar', r: 'legend', p: 0, gemPrice: 12, glbPath: '/models/skins/rockstar.glb', rigProfile: 'stylized', fallbackProcedural: true },
-  { c: 0xa50044, n: 'موهبة الملعب', tp: 'yamalStar', r: 'legend', p: 0, gemPrice: 12, glbPath: '/models/skins/yamal_star.glb', rigProfile: 'stylized', fallbackProcedural: true },
-  { c: 0x38bdf8, n: 'روكستار الأزرق', tp: 'blueRockstar', r: 'legend', p: 0, gemPrice: 12, glbPath: '/models/skins/blue_rockstar.glb', rigProfile: 'stylized', fallbackProcedural: true },
+  { c: 0x0284c7, n: 'فتى التيربو', tp: 'b', r: 'common', p: 220 },
+  { c: 0x16a34a, n: 'نجم الملعب', tp: 'b', r: 'rare', p: 480 },
+  { c: 0x00897b, n: 'المتحدي 456', tp: 'p456', r: 'rare', p: 560 },
+  { c: 0xdc143c, n: 'الحارس المقنّع', tp: 'guard', r: 'epic', p: 1150 },
+  { c: 0xffd740, n: 'الإمبراطور الذهبي', tp: 'b', r: 'legend', p: 2200 },
+  { c: 0xb88655, n: 'كابيبارا', tp: 'capy', r: 'legend', p: 2350 },
+  { c: 0xffeb3b, n: 'رجل الموزة', tp: 'banana', r: 'legend', p: 2400 },
+  { c: 0xff3d00, n: 'تنين النار', tp: 'dragon', r: 'mythic', p: 0, gemPrice: 110 },
+  { c: 0x263238, n: 'سيد الظلال', tp: 'ninja', r: 'epic', p: 1250 },
+  { c: 0xffffff, n: 'باندا', tp: 'panda', r: 'rare', p: 590 },
+  { c: 0x90a4ae, n: 'روبوت', tp: 'robot', r: 'legend', p: 2550 },
+  { c: 0xb71c1c, n: 'كابتن قرصان', tp: 'pirate', r: 'epic', p: 1320 },
+  { c: 0x4dd0e1, n: 'فارس جليدي', tp: 'valkyrie', r: 'mythic', p: 0, gemPrice: 120 },
+  { c: 0xe11d48, n: 'ساموراي النيون', tp: 'samurai', r: 'epic', p: 1400 },
+  { c: 0xf8fafc, n: 'رائد الفضاء', tp: 'astronaut', r: 'legend', p: 2650 },
+  { c: 0x7c3aed, n: 'ساحر الظل', tp: 'wizard', r: 'mythic', p: 0, gemPrice: 130 },
+  { c: 0x0ea5e9, n: 'متسابق التيربو', tp: 'racer', r: 'rare', p: 620 },
+  { c: 0x8b6f47, n: 'كوماندوز الصحراء', tp: 'commando', r: 'rare', p: 580 },
+  { c: 0x38bdf8, n: 'الشبح التكتيكي', tp: 'ghost', r: 'epic', p: 1380 },
+  { c: 0xf59e0b, n: 'الفرعون الذهبي', tp: 'pharaoh', r: 'legend', p: 2750 },
+  { c: 0x06b6d4, n: 'فارس السايبر', tp: 'cyber', r: 'mythic', p: 0, gemPrice: 115 },
+  { c: 0x6366f1, n: 'كابتن الميكا', tp: 'mecha', r: 'legend', p: 2850 },
+  { c: 0xa855f7, n: 'نمر الظل', tp: 'panther', r: 'mythic', p: 0, gemPrice: 140 },
+  { c: 0x9ca3af, n: 'نجمة الساحة', tp: 'starGirl', r: 'legend', p: 0, gemPrice: 65, glbPath: '/models/skins/stadium_star.glb', rigProfile: 'stylized', fallbackProcedural: true },
+  { c: 0x18181b, n: 'فتى الروكستار', tp: 'rockstar', r: 'legend', p: 0, gemPrice: 65, glbPath: '/models/skins/rockstar.glb', rigProfile: 'stylized', fallbackProcedural: true },
+  { c: 0xa50044, n: 'موهبة الملعب', tp: 'yamalStar', r: 'legend', p: 0, gemPrice: 75, glbPath: '/models/skins/soccer_boy_with_stand.glb', rigProfile: 'soccerBoy', fallbackProcedural: true },
+  { c: 0x38bdf8, n: 'روكستار الأزرق', tp: 'blueRockstar', r: 'legend', p: 0, gemPrice: 75, glbPath: '/models/skins/chibi_rockstar.glb', rigProfile: 'mixamo', fallbackProcedural: true },
+  { c: 0x67e8f9, n: 'فتاة الشتاء', tp: 'winterGirl', r: 'legend', p: 0, gemPrice: 85, glbPath: '/models/skins/winter_girl.glb', rigProfile: 'standard', fallbackProcedural: true },
+  { c: 0x475569, n: 'العميل التكتيكي V2', tp: 'tacticalAgent', r: 'mythic', p: 0, gemPrice: 135, glbPath: '/models/skins/tactical_agent_v2.glb', rigProfile: 'standard', fallbackProcedural: true },
+  { c: 0x06b6d4, n: 'أرنب السايبر', tp: 'cyberRabbit', r: 'mythic', p: 0, gemPrice: 125, glbPath: '/models/skins/cyber_rabbit.glb', rigProfile: 'standard', fallbackProcedural: true },
+  { c: 0x22c55e, n: 'الهداف رقم 9', tp: 'footballer9', r: 'legend', p: 0, gemPrice: 85, glbPath: '/models/skins/footballer_9_chibi_v2.glb', rigProfile: 'standard', fallbackProcedural: true },
+  { c: 0x1e1b4b, n: 'نينجا الظل', tp: 'shadowNinja', r: 'mythic', p: 0, gemPrice: 130, glbPath: '/models/skins/shadow_ninja.glb', rigProfile: 'standard', fallbackProcedural: true },
 ];
 
 export const WEAPON_SKINS: WeaponSkinItem[] = [
   { n: 'كلاسيك', r: 'common', p: 0, c: 0xff7043, def: 1, m: 0.4, dmgMul: 1.0, fireRateMul: 1.0, spreadMul: 1.0, statDmg: 68, statStability: 74 },
-  { n: 'غابة', r: 'common', p: 60, c: 0x558b2f, m: 0.3, dmgMul: 1.04, fireRateMul: 1.02, spreadMul: 0.92, statDmg: 72, statStability: 80 },
-  { n: 'صحراء', r: 'rare', p: 90, c: 0xc9a66b, m: 0.3, dmgMul: 1.08, fireRateMul: 1.03, spreadMul: 0.88, statDmg: 76, statStability: 84 },
-  { n: 'نيون', r: 'epic', p: 150, c: 0x00e5ff, m: 0.6, e: 0x00bcd4, dmgMul: 1.12, fireRateMul: 1.07, spreadMul: 0.86, statDmg: 82, statStability: 86 },
-  { n: 'ذهبي', r: 'legend', p: 220, c: 0xffc400, m: 1, e: 0x553300, dmgMul: 1.16, fireRateMul: 1.08, spreadMul: 0.84, statDmg: 88, statStability: 88 },
-  { n: 'ناري', r: 'legend', p: 240, c: 0xff3d00, m: 0.5, e: 0xff3d00, dmgMul: 1.2, fireRateMul: 1.09, spreadMul: 0.85, statDmg: 92, statStability: 85 },
-  { n: 'جليدي', r: 'mythic', p: 0, gemPrice: 10, c: 0x80deea, m: 0.8, e: 0x4dd0e1, dmgMul: 1.22, fireRateMul: 1.12, spreadMul: 0.78, statDmg: 94, statStability: 94 },
-  { n: 'بنفسجي طاقي', r: 'epic', p: 175, c: 0xaa00ff, m: 0.7, e: 0x7b1fa2, dmgMul: 1.14, fireRateMul: 1.1, spreadMul: 0.82, statDmg: 84, statStability: 90 },
-  { n: 'تنين قرمزي', r: 'mythic', p: 0, gemPrice: 12, c: 0xff1744, m: 0.85, e: 0xb71c1c, dmgMul: 1.26, fireRateMul: 1.14, spreadMul: 0.76, statDmg: 98, statStability: 95 },
-  { n: 'تكتيك أزرق', r: 'rare', p: 130, c: 0x2596be, m: 0.72, e: 0x0ea5e9, dmgMul: 1.11, fireRateMul: 1.06, spreadMul: 0.85, statDmg: 81, statStability: 89 },
-  { n: 'كربون ناري', r: 'epic', p: 185, c: 0x1e293b, m: 0.86, e: 0xf97316, dmgMul: 1.16, fireRateMul: 1.1, spreadMul: 0.8, statDmg: 87, statStability: 91 },
-  { n: 'دمشق الملكي', r: 'legend', p: 260, c: 0xfacc15, m: 0.94, e: 0x78350f, dmgMul: 1.23, fireRateMul: 1.11, spreadMul: 0.77, statDmg: 95, statStability: 92 },
-  { n: 'قلب الزمرد', r: 'mythic', p: 0, gemPrice: 14, c: 0x10b981, m: 0.88, e: 0x34d399, dmgMul: 1.28, fireRateMul: 1.15, spreadMul: 0.74, statDmg: 99, statStability: 96 },
+  { n: 'غابة', r: 'common', p: 240, c: 0x558b2f, m: 0.3, dmgMul: 1.04, fireRateMul: 1.02, spreadMul: 0.92, statDmg: 72, statStability: 80 },
+  { n: 'صحراء', r: 'rare', p: 460, c: 0xc9a66b, m: 0.3, dmgMul: 1.08, fireRateMul: 1.03, spreadMul: 0.88, statDmg: 76, statStability: 84 },
+  { n: 'نيون', r: 'epic', p: 980, c: 0x00e5ff, m: 0.6, e: 0x00bcd4, dmgMul: 1.12, fireRateMul: 1.07, spreadMul: 0.86, statDmg: 82, statStability: 86 },
+  { n: 'ذهبي', r: 'legend', p: 2100, c: 0xffc400, m: 1, e: 0x553300, dmgMul: 1.16, fireRateMul: 1.08, spreadMul: 0.84, statDmg: 88, statStability: 88 },
+  { n: 'ناري', r: 'legend', p: 2250, c: 0xff3d00, m: 0.5, e: 0xff3d00, dmgMul: 1.2, fireRateMul: 1.09, spreadMul: 0.85, statDmg: 92, statStability: 85 },
+  { n: 'جليدي', r: 'mythic', p: 0, gemPrice: 95, c: 0x80deea, m: 0.8, e: 0x4dd0e1, dmgMul: 1.22, fireRateMul: 1.12, spreadMul: 0.78, statDmg: 94, statStability: 94 },
+  { n: 'بنفسجي طاقي', r: 'epic', p: 1120, c: 0xaa00ff, m: 0.7, e: 0x7b1fa2, dmgMul: 1.14, fireRateMul: 1.1, spreadMul: 0.82, statDmg: 84, statStability: 90 },
+  { n: 'تنين قرمزي', r: 'mythic', p: 0, gemPrice: 105, c: 0xff1744, m: 0.85, e: 0xb71c1c, dmgMul: 1.26, fireRateMul: 1.14, spreadMul: 0.76, statDmg: 98, statStability: 95 },
+  { n: 'تكتيك أزرق', r: 'rare', p: 540, c: 0x2596be, m: 0.72, e: 0x0ea5e9, dmgMul: 1.11, fireRateMul: 1.06, spreadMul: 0.85, statDmg: 81, statStability: 89 },
+  { n: 'كربون ناري', r: 'epic', p: 1200, c: 0x1e293b, m: 0.86, e: 0xf97316, dmgMul: 1.16, fireRateMul: 1.1, spreadMul: 0.8, statDmg: 87, statStability: 91 },
+  { n: 'دمشق الملكي', r: 'legend', p: 2450, c: 0xfacc15, m: 0.94, e: 0x78350f, dmgMul: 1.23, fireRateMul: 1.11, spreadMul: 0.77, statDmg: 95, statStability: 92 },
+  { n: 'قلب الزمرد', r: 'mythic', p: 0, gemPrice: 115, c: 0x10b981, m: 0.88, e: 0x34d399, dmgMul: 1.28, fireRateMul: 1.15, spreadMul: 0.74, statDmg: 99, statStability: 96 },
+  { n: 'AK-47 الجمر', r: 'legend', p: 2300, c: 0xff5722, m: 0.78, e: 0xff6d00, dmgMul: 1.22, fireRateMul: 1.1, spreadMul: 0.82, statDmg: 93, statStability: 86, glbWeaponName: 'AK47', effect: 'fire' },
+  { n: 'SCAR-H الذهبي', r: 'legend', p: 2550, c: 0xffc400, m: 0.95, e: 0xffab00, dmgMul: 1.24, fireRateMul: 1.11, spreadMul: 0.8, statDmg: 94, statStability: 90, glbWeaponName: 'ScarH', effect: 'gold' },
+  { n: 'AWP الجليد', r: 'mythic', p: 0, gemPrice: 120, c: 0x38bdf8, m: 0.86, e: 0x0ea5e9, dmgMul: 1.32, fireRateMul: 1.05, spreadMul: 0.7, statDmg: 100, statStability: 96, glbWeaponName: 'L115_Awp', effect: 'ice' },
+  { n: 'MP5K النيون', r: 'epic', p: 1180, c: 0xa855f7, m: 0.72, e: 0xd946ef, dmgMul: 1.14, fireRateMul: 1.18, spreadMul: 0.84, statDmg: 83, statStability: 92, glbWeaponName: 'Mp5K', effect: 'neon' },
+  { n: 'M16A4 الزمرد', r: 'epic', p: 1290, c: 0x10b981, m: 0.76, e: 0x34d399, dmgMul: 1.18, fireRateMul: 1.12, spreadMul: 0.82, statDmg: 88, statStability: 93, glbWeaponName: 'M16A4', effect: 'glow' },
+  { n: 'Minigun الأسطوري', r: 'mythic', p: 0, gemPrice: 135, c: 0xf43f5e, m: 0.9, e: 0xff1744, dmgMul: 1.3, fireRateMul: 1.24, spreadMul: 0.86, statDmg: 99, statStability: 88, glbWeaponName: 'Minigun', effect: 'fire' },
+  { n: 'Barrett السماوي', r: 'mythic', p: 0, gemPrice: 130, c: 0x00e5ff, m: 0.88, e: 0x22d3ee, dmgMul: 1.34, fireRateMul: 1.04, spreadMul: 0.68, statDmg: 100, statStability: 97, glbWeaponName: 'Barett', effect: 'ice' },
+  { n: 'Deagle الملكي', r: 'legend', p: 2050, c: 0xfacc15, m: 0.95, e: 0xf59e0b, dmgMul: 1.21, fireRateMul: 1.08, spreadMul: 0.79, statDmg: 91, statStability: 91, glbWeaponName: 'Deagle', effect: 'gold' },
 ];
 
 export const HATS: BasicCosmeticItem[] = [
   { n: 'بدون', r: 'common', p: 0, c: 0x90a4ae },
-  { n: 'تاج ملكي', r: 'legend', p: 120, c: 0xffc400 },
-  { n: 'عصابة نينجا', r: 'rare', p: 80, c: 0xd50000 },
-  { n: 'نظارة سايبر', r: 'epic', p: 140, c: 0x00e5ff },
-  { n: 'برتقالة', r: 'rare', p: 90, c: 0xff9100 },
-  { n: 'قبعة قرصان', r: 'epic', p: 150, c: 0x4a148c },
-  { n: 'خوذة فارس', r: 'legend', p: 210, c: 0x4dd0e1 },
-  { n: 'خوذة فضاء', r: 'legend', p: 190, c: 0xe0f7fa },
-  { n: 'خوذة ساموراي', r: 'epic', p: 165, c: 0xdc2626 },
+  { n: 'تاج ملكي', r: 'legend', p: 1950, c: 0xffc400 },
+  { n: 'عصابة نينجا', r: 'rare', p: 420, c: 0xd50000 },
+  { n: 'نظارة سايبر', r: 'epic', p: 960, c: 0x00e5ff },
+  { n: 'برتقالة', r: 'rare', p: 440, c: 0xff9100 },
+  { n: 'قبعة قرصان', r: 'epic', p: 1050, c: 0x4a148c },
+  { n: 'خوذة فارس', r: 'legend', p: 2150, c: 0x4dd0e1 },
+  { n: 'خوذة فضاء', r: 'legend', p: 2000, c: 0xe0f7fa },
+  { n: 'خوذة ساموراي', r: 'epic', p: 1120, c: 0xdc2626 },
+  { n: 'كاب بيسبول', r: 'rare', p: 460, c: 0xef4444, glbPath: '/models/hats/baseball_cap_01_package.glb', fitMode: 'cap' },
+  { n: 'قبعة القطة', r: 'epic', p: 990, c: 0xf472b6, glbPath: '/models/hats/cat_cap.glb', fitMode: 'cap' },
+  { n: 'قبعة المهرج', r: 'rare', p: 490, c: 0xf97316, glbPath: '/models/hats/clown_hat.glb', fitMode: 'cap' },
+  { n: 'تاج الساحة', r: 'legend', p: 2250, c: 0xfacc15, glbPath: '/models/hats/fall_guys_crown.glb', fitMode: 'crown' },
+  { n: 'قبعة كلاسيك', r: 'common', p: 220, c: 0x64748b, glbPath: '/models/hats/hat.glb', fitMode: 'cap' },
+  { n: 'قبعة القرون', r: 'epic', p: 1080, c: 0xa855f7, glbPath: '/models/hats/horn_cap.glb', fitMode: 'cap' },
+  { n: 'قبعة الساحرة', r: 'legend', p: 2400, c: 0x7c3aed, glbPath: '/models/hats/megumins_hat.glb', fitMode: 'wizard' },
+  { n: 'ماسك الدوج', r: 'mythic', p: 0, gemPrice: 95, c: 0xf59e0b, glbPath: '/models/hats/roblox_doge_hat.glb', fitMode: 'fullMask' },
 ];
 
 export type TrailShapeId =
@@ -140,19 +165,19 @@ export interface TrailCosmeticItem extends BasicCosmeticItem {
 
 export const TRAILS: TrailCosmeticItem[] = [
   { n: 'بدون', r: 'common', p: 0, c: 0x90a4ae, shape: 'none' },
-  { n: 'أثر ناري', r: 'rare', p: 70, c: 0xff4444, secondary: 0xffab00, shape: 'ember' },
-  { n: 'أثر سماوي', r: 'epic', p: 120, c: 0x44ddff, secondary: 0xe0f7fa, shape: 'crystal' },
-  { n: 'أثر ذهبي', r: 'legend', p: 180, c: 0xffd700, secondary: 0xfff59d, shape: 'star' },
-  { n: 'أثر الزمرد', r: 'rare', p: 95, c: 0x10b981, secondary: 0x6ee7b7, shape: 'leaf' },
-  { n: 'أثر المجرة', r: 'epic', p: 150, c: 0xa855f7, secondary: 0xec4899, shape: 'nebula' },
-  { n: 'برق سماوي', r: 'legend', p: 220, c: 0x00e5ff, secondary: 0xffffff, shape: 'bolt' },
-  { n: 'قوس قزح', r: 'mythic', p: 0, gemPrice: 9, c: 0xff4081, secondary: 0xffea00, shape: 'rainbow' },
-  { n: 'قلوب وردية', r: 'rare', p: 105, c: 0xf43f5e, secondary: 0xfda4af, shape: 'heart' },
-  { n: 'حلقات سايبر', r: 'epic', p: 165, c: 0x38bdf8, secondary: 0x818cf8, shape: 'ring' },
-  { n: 'بتلات الكرز', r: 'epic', p: 155, c: 0xf9a8d4, secondary: 0xfde68a, shape: 'sakura' },
-  { n: 'سم النيون', r: 'rare', p: 115, c: 0x84cc16, secondary: 0x22c55e, shape: 'toxic' },
-  { n: 'ألماس ملكي', r: 'legend', p: 230, c: 0x67e8f9, secondary: 0xfef08a, shape: 'diamond' },
-  { n: 'فقاعات الطاقة', r: 'mythic', p: 0, gemPrice: 10, c: 0xc084fc, secondary: 0x38bdf8, shape: 'bubble' },
+  { n: 'أثر ناري', r: 'rare', p: 380, c: 0xff4444, secondary: 0xffab00, shape: 'ember' },
+  { n: 'أثر سماوي', r: 'epic', p: 880, c: 0x44ddff, secondary: 0xe0f7fa, shape: 'crystal' },
+  { n: 'أثر ذهبي', r: 'legend', p: 1850, c: 0xffd700, secondary: 0xfff59d, shape: 'star' },
+  { n: 'أثر الزمرد', r: 'rare', p: 420, c: 0x10b981, secondary: 0x6ee7b7, shape: 'leaf' },
+  { n: 'أثر المجرة', r: 'epic', p: 980, c: 0xa855f7, secondary: 0xec4899, shape: 'nebula' },
+  { n: 'برق سماوي', r: 'legend', p: 2100, c: 0x00e5ff, secondary: 0xffffff, shape: 'bolt' },
+  { n: 'قوس قزح', r: 'mythic', p: 0, gemPrice: 80, c: 0xff4081, secondary: 0xffea00, shape: 'rainbow' },
+  { n: 'قلوب وردية', r: 'rare', p: 440, c: 0xf43f5e, secondary: 0xfda4af, shape: 'heart' },
+  { n: 'حلقات سايبر', r: 'epic', p: 1050, c: 0x38bdf8, secondary: 0x818cf8, shape: 'ring' },
+  { n: 'بتلات الكرز', r: 'epic', p: 1020, c: 0xf9a8d4, secondary: 0xfde68a, shape: 'sakura' },
+  { n: 'سم النيون', r: 'rare', p: 460, c: 0x84cc16, secondary: 0x22c55e, shape: 'toxic' },
+  { n: 'ألماس ملكي', r: 'legend', p: 2200, c: 0x67e8f9, secondary: 0xfef08a, shape: 'diamond' },
+  { n: 'فقاعات الطاقة', r: 'mythic', p: 0, gemPrice: 85, c: 0xc084fc, secondary: 0x38bdf8, shape: 'bubble' },
 ];
 
 export type EmoteStyleId =
@@ -183,19 +208,19 @@ export interface EmoteItem extends BasicCosmeticItem {
 
 export const EMOTES: EmoteItem[] = [
   { n: 'موجة البطل', r: 'common', p: 0, c: 0x38bdf8, style: 'wave', durationSec: 2.6 },
-  { n: 'احتفال سيييي!', r: 'legend', p: 190, c: 0xffd740, style: 'sui', durationSec: 2.4 },
-  { n: 'يامال 304', r: 'epic', p: 145, c: 0xf43f5e, style: 'yamal', durationSec: 3.2 },
-  { n: 'سامبا نيمار', r: 'epic', p: 150, c: 0xfacc15, style: 'neymar', durationSec: 3.2 },
-  { n: 'وقفة مبابي', r: 'rare', p: 100, c: 0x60a5fa, style: 'mbappe', durationSec: 3.0 },
-  { n: 'رقصة الفلوس', r: 'epic', p: 165, c: 0x22c55e, style: 'floss', durationSec: 3.0 },
-  { n: 'رقصة النصر', r: 'legend', p: 210, c: 0xa855f7, style: 'dancer', durationSec: 3.4 },
-  { n: 'شقلبة خلفية', r: 'mythic', p: 0, gemPrice: 11, c: 0x06b6d4, style: 'backflip', durationSec: 1.9 },
-  { n: 'التحية الملكية', r: 'rare', p: 110, c: 0xf59e0b, style: 'crown', durationSec: 3.0 },
-  { n: 'ضحكة التحدي', r: 'rare', p: 90, c: 0xfb7185, style: 'laugh', durationSec: 2.6 },
+  { n: 'احتفال سيييي!', r: 'legend', p: 1950, c: 0xffd740, style: 'sui', durationSec: 2.4 },
+  { n: 'يامال 304', r: 'epic', p: 1050, c: 0xf43f5e, style: 'yamal', durationSec: 3.2 },
+  { n: 'سامبا نيمار', r: 'epic', p: 1100, c: 0xfacc15, style: 'neymar', durationSec: 3.2 },
+  { n: 'وقفة مبابي', r: 'rare', p: 490, c: 0x60a5fa, style: 'mbappe', durationSec: 3.0 },
+  { n: 'رقصة الفلوس', r: 'epic', p: 1180, c: 0x22c55e, style: 'floss', durationSec: 3.0 },
+  { n: 'رقصة النصر', r: 'legend', p: 2050, c: 0xa855f7, style: 'dancer', durationSec: 3.4 },
+  { n: 'شقلبة خلفية', r: 'mythic', p: 0, gemPrice: 90, c: 0x06b6d4, style: 'backflip', durationSec: 1.9 },
+  { n: 'التحية الملكية', r: 'rare', p: 520, c: 0xf59e0b, style: 'crown', durationSec: 3.0 },
+  { n: 'ضحكة التحدي', r: 'rare', p: 440, c: 0xfb7185, style: 'laugh', durationSec: 2.6 },
   {
     n: 'رقصة الفخامة',
     r: 'legend',
-    p: 240,
+    p: 2250,
     c: 0xfacc15,
     style: 'swag',
     audioUrl: '/assets/emotes/emote_swag.mp3',
@@ -205,7 +230,7 @@ export const EMOTES: EmoteItem[] = [
     n: 'رقصة النجم',
     r: 'mythic',
     p: 0,
-    gemPrice: 12,
+    gemPrice: 95,
     c: 0x3b82f6,
     style: 'hype',
     audioUrl: '/assets/emotes/emote_hype.mp3',
@@ -214,7 +239,7 @@ export const EMOTES: EmoteItem[] = [
   {
     n: 'مهارة الكرة',
     r: 'legend',
-    p: 260,
+    p: 2400,
     c: 0x10b981,
     style: 'balltricks',
     audioUrl: '/assets/emotes/emote_balltricks.mp3',
@@ -223,7 +248,7 @@ export const EMOTES: EmoteItem[] = [
   {
     n: 'رقصة ألوور',
     r: 'legend',
-    p: 250,
+    p: 2300,
     c: 0x38bdf8,
     style: 'alors',
     audioUrl: '/assets/emotes/emote_alors.mp3',
@@ -233,7 +258,7 @@ export const EMOTES: EmoteItem[] = [
     n: 'رقصة النجمة',
     r: 'mythic',
     p: 0,
-    gemPrice: 13,
+    gemPrice: 105,
     c: 0xf472b6,
     style: 'festive',
     audioUrl: '/assets/emotes/emote_festive.mp3',
@@ -242,7 +267,7 @@ export const EMOTES: EmoteItem[] = [
   {
     n: 'رقصة الكابتن',
     r: 'legend',
-    p: 260,
+    p: 2350,
     c: 0xef4444,
     style: 'captain',
     audioUrl: '/assets/emotes/emote_captain.mp3',
@@ -252,7 +277,7 @@ export const EMOTES: EmoteItem[] = [
     n: 'رقصة الإيقاع',
     r: 'mythic',
     p: 0,
-    gemPrice: 12,
+    gemPrice: 100,
     c: 0x0ea5e9,
     style: 'groove',
     audioUrl: '/assets/emotes/emote_groove.mp3',
@@ -261,7 +286,7 @@ export const EMOTES: EmoteItem[] = [
   {
     n: 'بوجي داون',
     r: 'legend',
-    p: 270,
+    p: 2450,
     c: 0xa855f7,
     style: 'boogie',
     audioUrl: '/assets/emotes/emote_boogie.mp3',
@@ -288,15 +313,15 @@ export function pickRandomOwnedGoalEmoteAudio(
 
 export const KARTS: BasicCosmeticItem[] = [
   { n: 'كارت برتقالي', r: 'common', p: 0, c: 0xff3d00, speedMul: 1.0, nitroMul: 1.0, handlingMul: 1.0, statSpeed: 70, statTurbo: 68, statHandling: 74 },
-  { n: 'كارت سماوي', r: 'rare', p: 90, c: 0x00b0ff, speedMul: 1.04, nitroMul: 1.05, handlingMul: 1.12, statSpeed: 76, statTurbo: 75, statHandling: 88 },
-  { n: 'كارت نيون', r: 'epic', p: 140, c: 0x76ff03, speedMul: 1.07, nitroMul: 1.14, handlingMul: 1.08, statSpeed: 82, statTurbo: 88, statHandling: 84 },
-  { n: 'كارت ذهبي', r: 'legend', p: 190, c: 0xffea00, speedMul: 1.1, nitroMul: 1.15, handlingMul: 1.14, statSpeed: 89, statTurbo: 90, statHandling: 91 },
-  { n: 'كارت خرافي', r: 'mythic', p: 0, gemPrice: 10, c: 0xd500f9, speedMul: 1.14, nitroMul: 1.22, handlingMul: 1.18, statSpeed: 96, statTurbo: 98, statHandling: 96 },
-  { n: 'كارت صاروخي', r: 'epic', p: 165, c: 0xff1744, speedMul: 1.13, nitroMul: 1.19, handlingMul: 1.06, statSpeed: 94, statTurbo: 95, statHandling: 82 },
-  { n: 'باغي الصحراء', r: 'rare', p: 125, c: 0xd97706, speedMul: 1.06, nitroMul: 1.1, handlingMul: 1.16, statSpeed: 81, statTurbo: 82, statHandling: 92 },
-  { n: 'هايبر سايبر', r: 'epic', p: 195, c: 0x06b6d4, speedMul: 1.12, nitroMul: 1.18, handlingMul: 1.12, statSpeed: 91, statTurbo: 93, statHandling: 89 },
-  { n: 'دراغون GT', r: 'legend', p: 270, c: 0xef4444, speedMul: 1.15, nitroMul: 1.2, handlingMul: 1.15, statSpeed: 97, statTurbo: 96, statHandling: 93 },
-  { n: 'جيت الأيوني', r: 'mythic', p: 0, gemPrice: 13, c: 0x38bdf8, speedMul: 1.17, nitroMul: 1.25, handlingMul: 1.2, statSpeed: 99, statTurbo: 100, statHandling: 98 },
+  { n: 'كارت سماوي', r: 'rare', p: 520, c: 0x00b0ff, speedMul: 1.04, nitroMul: 1.05, handlingMul: 1.12, statSpeed: 76, statTurbo: 75, statHandling: 88 },
+  { n: 'كارت نيون', r: 'epic', p: 1150, c: 0x76ff03, speedMul: 1.07, nitroMul: 1.14, handlingMul: 1.08, statSpeed: 82, statTurbo: 88, statHandling: 84 },
+  { n: 'كارت ذهبي', r: 'legend', p: 2200, c: 0xffea00, speedMul: 1.1, nitroMul: 1.15, handlingMul: 1.14, statSpeed: 89, statTurbo: 90, statHandling: 91 },
+  { n: 'كارت خرافي', r: 'mythic', p: 0, gemPrice: 110, c: 0xd500f9, speedMul: 1.14, nitroMul: 1.22, handlingMul: 1.18, statSpeed: 96, statTurbo: 98, statHandling: 96 },
+  { n: 'كارت صاروخي', r: 'epic', p: 1320, c: 0xff1744, speedMul: 1.13, nitroMul: 1.19, handlingMul: 1.06, statSpeed: 94, statTurbo: 95, statHandling: 82 },
+  { n: 'باغي الصحراء', r: 'rare', p: 590, c: 0xd97706, speedMul: 1.06, nitroMul: 1.1, handlingMul: 1.16, statSpeed: 81, statTurbo: 82, statHandling: 92 },
+  { n: 'هايبر سايبر', r: 'epic', p: 1450, c: 0x06b6d4, speedMul: 1.12, nitroMul: 1.18, handlingMul: 1.12, statSpeed: 91, statTurbo: 93, statHandling: 89 },
+  { n: 'دراغون GT', r: 'legend', p: 2650, c: 0xef4444, speedMul: 1.15, nitroMul: 1.2, handlingMul: 1.15, statSpeed: 97, statTurbo: 96, statHandling: 93 },
+  { n: 'جيت الأيوني', r: 'mythic', p: 0, gemPrice: 130, c: 0x38bdf8, speedMul: 1.17, nitroMul: 1.25, handlingMul: 1.2, statSpeed: 99, statTurbo: 100, statHandling: 98 },
 ];
 
 export const TRAIL_COLORS = [
@@ -343,15 +368,15 @@ export interface MissionDef {
 export const MAX_DAILY_MISSION_REFRESHES = 3;
 
 export const MISSION_POOL: MissionDef[] = [
-  { k: 'goal', n: 'سجّل 3 أهداف في كرة القدم', g: 3, r: 40, ic: 'boot' },
-  { k: 'kill', n: 'اقضِ على 5 أعداء', g: 5, r: 50, ic: 'aim' },
-  { k: 'coins', n: 'اجمع 50 عملة', g: 50, r: 60, ic: 'coin' },
-  { k: 'turbo', n: 'استخدم التيربو 3 مرات', g: 3, r: 45, ic: 'bolt' },
-  { k: 'win_RACING', n: 'افز بسباق كارت', g: 1, r: 70, ic: 'trophy' },
-  { k: 'rcoin', n: 'اجمع 12 عملة في السباق', g: 12, r: 40, ic: 'coin' },
-  { k: 'win_HEADBALL', n: 'افز بمباراة كرة قدم', g: 1, r: 50, ic: 'trophy' },
-  { k: 'win_LONEWOLF', n: 'افز في كلاش سكواد', g: 1, r: 60, ic: 'trophy' },
-  { k: 'play', n: 'العب 3 مباريات', g: 3, r: 45, ic: 'bolt' },
+  { k: 'goal', n: 'سجّل 4 أهداف في كرة القدم', g: 4, r: 30, ic: 'boot' },
+  { k: 'kill', n: 'اقضِ على 6 أعداء', g: 6, r: 35, ic: 'aim' },
+  { k: 'coins', n: 'اجمع 80 عملة', g: 80, r: 40, ic: 'coin' },
+  { k: 'turbo', n: 'استخدم التيربو 4 مرات', g: 4, r: 30, ic: 'bolt' },
+  { k: 'win_RACING', n: 'افز بسباق كارت', g: 1, r: 50, ic: 'trophy' },
+  { k: 'rcoin', n: 'اجمع 15 عملة في السباق', g: 15, r: 30, ic: 'coin' },
+  { k: 'win_HEADBALL', n: 'افز بمباراة كرة قدم', g: 1, r: 40, ic: 'trophy' },
+  { k: 'win_LONEWOLF', n: 'افز في كلاش سكواد', g: 1, r: 45, ic: 'trophy' },
+  { k: 'play', n: 'العب 4 مباريات', g: 4, r: 35, ic: 'bolt' },
 ];
 
 export interface AchievementDef {

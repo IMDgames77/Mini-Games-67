@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Ban,
   Bot,
@@ -6,21 +6,23 @@ import {
   ChevronDown,
   Copy,
   Crown,
+  Eye,
   Link2,
   LogOut,
-  Mic,
-  MicOff,
   Search,
   Send,
   Share2,
   UserPlus,
   Users,
+  Wifi,
   X,
 } from 'lucide-react';
 import {
   buildInviteShareUrl,
+  formatPresenceLabelArabic,
   groupFriendsByStatus,
   type FriendRequestRecord,
+  type PlayerPresenceRecord,
   type SocialPreferences,
 } from '../firebase/social';
 import {
@@ -30,9 +32,18 @@ import {
   type SquadInviteRecord,
   type SquadState,
 } from '../firebase/squad';
+import { subscribeAnyGlbHatReady } from '../game/glbHatAdapter';
+import { subscribeAnyGlbSkinReady } from '../game/glbRigAdapter';
 import { getRankMetaForLevel } from '../game/profile';
 import { getLevelInfo } from '../game/rules';
-import { getSkinAvatar } from '../game/thumbnails';
+import { getSkinAvatar, invalidateAllThumbnails } from '../game/thumbnails';
+import { type InspectedPlayerTarget } from './LeaderboardModal';
+import {
+  generateLanRoomCode,
+  LanRoomSession,
+  normalizeLanRoomCode,
+  type LanPeerInfo,
+} from '../game/lanMultiplayer';
 
 export type SocialTab = 'friends' | 'add' | 'requests' | 'party';
 
@@ -49,6 +60,7 @@ interface SocialModalProps {
   blockedUids: string[];
   friendRequests: FriendRequestRecord[];
   squadInvites: SquadInviteRecord[];
+  presenceMap?: Record<string, PlayerPresenceRecord>;
   socialPrefs: SocialPreferences;
   onUpdateSocialPrefs: (patch: Partial<SocialPreferences>) => void;
   onClose: () => void;
@@ -57,6 +69,7 @@ interface SocialModalProps {
   onToggleReady: () => void;
   onLeaveSquad: () => void;
   onAddFriend: (friend: FriendRecord) => void;
+  onInspectPlayer?: (target: InspectedPlayerTarget) => void;
   onToggleBlockFriend: (uid: string) => void;
   onInviteFriend: (friend: FriendRecord) => void;
   onRespondFriendRequest: (req: FriendRequestRecord, accept: boolean) => void;
@@ -64,27 +77,43 @@ interface SocialModalProps {
   onNotify: (msg: string) => void;
 }
 
-const PlayerAvatar: React.FC<{ sk: number; name: string; status?: 'online' | 'in_match' | 'offline' | 'blocked' }> = ({
-  sk,
-  name,
-  status,
-}) => {
+const PlayerAvatar: React.FC<{
+  sk: number;
+  hat?: number;
+  name: string;
+  status?: 'online' | 'in_match' | 'in_squad' | 'offline' | 'blocked';
+}> = ({ sk, hat = 0, name, status }) => {
+  const [glbRev, setGlbRev] = useState(0);
+  useEffect(() => {
+    const bump = () => {
+      invalidateAllThumbnails();
+      setGlbRev((r) => r + 1);
+    };
+    const u1 = subscribeAnyGlbSkinReady(bump);
+    const u2 = subscribeAnyGlbHatReady(bump);
+    return () => {
+      u1();
+      u2();
+    };
+  }, []);
   const src = useMemo(() => {
     try {
-      return getSkinAvatar(sk);
+      return getSkinAvatar(sk, { hat });
     } catch {
       return null;
     }
-  }, [sk]);
+  }, [sk, hat, glbRev]);
 
   const dotColor =
     status === 'online'
       ? 'bg-[#4ade80]'
       : status === 'in_match'
         ? 'bg-[#38bdf8]'
-        : status === 'blocked'
-          ? 'bg-[#ef4444]'
-          : 'bg-slate-400';
+        : status === 'in_squad'
+          ? 'bg-[#fbbf24]'
+          : status === 'blocked'
+            ? 'bg-[#ef4444]'
+            : 'bg-slate-400';
 
   return (
     <div className="relative shrink-0">
@@ -121,6 +150,7 @@ export const SocialModal: React.FC<SocialModalProps> = ({
   blockedUids,
   friendRequests,
   squadInvites,
+  presenceMap,
   socialPrefs,
   onUpdateSocialPrefs,
   onClose,
@@ -129,6 +159,7 @@ export const SocialModal: React.FC<SocialModalProps> = ({
   onToggleReady,
   onLeaveSquad,
   onAddFriend,
+  onInspectPlayer,
   onToggleBlockFriend,
   onInviteFriend,
   onRespondFriendRequest,
@@ -142,6 +173,12 @@ export const SocialModal: React.FC<SocialModalProps> = ({
   const [offlineExpanded, setOfflineExpanded] = useState(true);
   const [blockedExpanded, setBlockedExpanded] = useState(false);
   const [copiedUid, setCopiedUid] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setTab(initialTab);
+    }
+  }, [open, initialTab]);
 
   if (!open) return null;
 
@@ -226,28 +263,10 @@ export const SocialModal: React.FC<SocialModalProps> = ({
                 </span>
               </div>
               <div className="flex items-center gap-2 text-[11px] font-bold">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const nextChannel = socialPrefs.voiceChannel === 'squad' ? 'none' : 'squad';
-                    onUpdateSocialPrefs({ voiceChannel: nextChannel });
-                    onNotify(
-                      nextChannel === 'squad'
-                        ? 'قناة صوت الفريق جاهزة — خادم الصوت قيد التفعيل قريباً.'
-                        : 'تم الخروج من قناة الصوت.'
-                    );
-                  }}
-                  className="flex items-center gap-1 text-[#93c5fd] hover:text-white cursor-pointer"
-                >
-                  {socialPrefs.voiceChannel === 'squad' ? (
-                    <Mic className="w-3.5 h-3.5 text-[#4ade80]" />
-                  ) : (
-                    <MicOff className="w-3.5 h-3.5 text-white/50" />
-                  )}
-                  <span>
-                    {socialPrefs.voiceChannel === 'squad' ? 'قناة الفريق (تجريبية)' : 'بدون قناة صوت'}
-                  </span>
-                </button>
+                <span className="flex items-center gap-1 text-[#93c5fd]">
+                  <Users className="w-3.5 h-3.5 text-[#38bdf8]" />
+                  <span>{squad.members.length}/{MAX_SQUAD_SIZE} في الفريق</span>
+                </span>
                 <span className="text-white/25">|</span>
                 <button
                   type="button"
@@ -291,6 +310,8 @@ export const SocialModal: React.FC<SocialModalProps> = ({
               <button
                 key={item.id}
                 type="button"
+                role="tab"
+                aria-selected={active}
                 onClick={() => setTab(item.id)}
                 className={`flex flex-col sm:flex-row items-center justify-center gap-1 py-2.5 px-1 text-[11px] sm:text-xs font-black transition-all cursor-pointer border-b-[3px] ${
                   active
@@ -307,34 +328,28 @@ export const SocialModal: React.FC<SocialModalProps> = ({
 
         {/* Body */}
         <div className="arena-scroll flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3">
-          {/* TAB 1: PARTY UP & VOICE STATUS */}
+          {/* TAB 1: PARTY UP */}
           {tab === 'party' && (
             <>
-              {/* Squad Voice Bar */}
               <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#0b1b3a]/90 px-3 py-2">
                 <div className="flex items-center gap-2 text-xs font-black">
-                  {socialPrefs.micMuted ? (
-                    <MicOff className="w-4 h-4 text-[#f87171]" />
-                  ) : (
-                    <Mic className="w-4 h-4 text-[#4ade80]" />
-                  )}
-                  <span className="text-white/90">الدردشة الصوتية للفريق</span>
-                  <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-[#93c5fd]">
-                    غير نشط بدون خادم صوت
+                  <span className={`h-2.5 w-2.5 rounded-full ${isOnlineSignedIn ? 'bg-emerald-400' : 'bg-slate-400'}`} />
+                  <span className="text-white/90">
+                    {isOnlineSignedIn ? 'الفريق متصل عبر السحابة' : 'وضع الفريق المحلي (غير متصل)'}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => onUpdateSocialPrefs({ micMuted: !socialPrefs.micMuted })}
-                  className={`rounded-lg px-2.5 py-1 text-[11px] font-black cursor-pointer ${
-                    socialPrefs.micMuted
-                      ? 'bg-[#ef4444]/20 text-[#fca5a5]'
-                      : 'bg-[#4ade80]/20 text-[#86efac]'
-                  }`}
-                >
-                  {socialPrefs.micMuted ? 'الميكروفون مكتوم' : 'جاهز'}
-                </button>
+                <span className="rounded-lg bg-white/10 px-2 py-0.5 text-[10px] font-bold text-[#93c5fd] tabular-nums">
+                  {squad.members.length}/{MAX_SQUAD_SIZE}
+                </span>
               </div>
+
+              {/* Offline Local LAN Room (Wi-Fi / Same-Device Tabs) */}
+              <LanPartyPanel
+                selfUid={selfUid}
+                selfName={selfName}
+                selfSk={selfSk}
+                onNotify={onNotify}
+              />
 
               {/* 4 Squad Slots */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -380,22 +395,43 @@ export const SocialModal: React.FC<SocialModalProps> = ({
                       )}
                       <PlayerAvatar
                         sk={member.sk}
+                        hat={member.hat}
                         name={member.displayName}
                         status={member.ready ? 'online' : 'offline'}
                       />
                       <span className="mt-1.5 max-w-full truncate text-xs font-black text-white">
                         {member.displayName}
                       </span>
-                      <span
-                        className={`mt-1 flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black ${
-                          member.ready
-                            ? 'bg-[#4ade80]/20 text-[#86efac]'
-                            : 'bg-white/10 text-white/60'
-                        }`}
-                      >
-                        {member.isBot && <Bot className="w-3 h-3" />}
-                        {member.ready ? 'جاهز ✓' : 'انتظار'}
-                      </span>
+                      <div className="mt-1 flex items-center gap-1">
+                        <span
+                          className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black ${
+                            member.ready
+                              ? 'bg-[#4ade80]/20 text-[#86efac]'
+                              : 'bg-white/10 text-white/60'
+                          }`}
+                        >
+                          {member.isBot && <Bot className="w-3 h-3" />}
+                          {member.ready ? 'جاهز' : 'انتظار'}
+                        </span>
+                        {onInspectPlayer && !member.isBot && member.uid !== selfUid && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onInspectPlayer({
+                                uid: member.uid,
+                                displayName: member.displayName,
+                                sk: member.sk,
+                                hat: member.hat,
+                                xp: 0,
+                              })
+                            }
+                            aria-label={`عرض ملف ${member.displayName}`}
+                            className="flex h-5 w-5 items-center justify-center rounded-full bg-white/10 text-slate-200 hover:bg-amber-400/30 cursor-pointer"
+                          >
+                            <Eye className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
@@ -413,7 +449,7 @@ export const SocialModal: React.FC<SocialModalProps> = ({
                         : 'bg-[#1e3a8a] text-white border border-white/20'
                     }`}
                   >
-                    {isSelfReady ? 'أنا جاهز ✓' : 'استعداد'}
+                    {isSelfReady ? 'أنا جاهز' : 'استعداد'}
                   </button>
                   {squad.members.length < MAX_SQUAD_SIZE && (
                     <button
@@ -458,24 +494,44 @@ export const SocialModal: React.FC<SocialModalProps> = ({
                   [...grouped.online, ...grouped.inMatch].map((f) => {
                     const lvl = getLevelInfo(f.xp).level;
                     const rank = getRankMetaForLevel(lvl);
+                    const pres = presenceMap?.[f.uid];
+                    const presStatus = pres?.status ?? f.status;
                     return (
                       <div
                         key={f.uid}
                         className="flex items-center justify-between gap-2.5 rounded-xl bg-gradient-to-r from-[#0ea5e9]/25 to-[#163d7a]/90 border border-[#38bdf8]/30 p-2.5"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <PlayerAvatar sk={f.sk} name={f.displayName} status={f.status} />
+                          <PlayerAvatar sk={f.sk} hat={f.hat} name={f.displayName} status={presStatus} />
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
                               <span className="truncate text-sm font-black text-white">{f.displayName}</span>
-                              <span className="text-xs">{rank.badgeIcon}</span>
+                              <span className="text-[10px] font-bold text-amber-200">{rank.title}</span>
                             </div>
                             <span className="text-[11px] font-bold text-[#7dd3fc]">
-                              {f.status === 'in_match' ? 'داخل مباراة الآن' : 'متصل في اللوبي'} · مستوى {lvl}
+                              {formatPresenceLabelArabic(presStatus, pres?.mode)} · مستوى {lvl}
                             </span>
                           </div>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
+                          {onInspectPlayer && (
+                            <button
+                              type="button"
+                              aria-label="عرض الملف"
+                              onClick={() =>
+                                onInspectPlayer({
+                                  uid: f.uid,
+                                  displayName: f.displayName,
+                                  sk: f.sk,
+                                  hat: f.hat,
+                                  xp: f.xp,
+                                })
+                              }
+                              className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/10 text-slate-200 hover:bg-white/20 cursor-pointer"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => onInviteFriend(f)}
@@ -605,35 +661,60 @@ export const SocialModal: React.FC<SocialModalProps> = ({
                     const lvl = getLevelInfo(p.xp).level;
                     const rank = getRankMetaForLevel(lvl);
                     const already = friends.some((f) => f.uid === p.uid);
+                    const pres = presenceMap?.[p.uid];
                     return (
                       <div
                         key={p.uid}
                         className="flex items-center justify-between gap-3 rounded-xl border border-white/15 bg-[#102652] p-2.5"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <PlayerAvatar sk={p.sk} name={p.displayName} status={p.status} />
+                          <PlayerAvatar
+                            sk={p.sk}
+                            hat={p.hat}
+                            name={p.displayName}
+                            status={pres?.status ?? p.status}
+                          />
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
                               <span className="truncate text-sm font-black text-white">{p.displayName}</span>
-                              <span className="text-xs">{rank.badgeIcon}</span>
                             </div>
-                            <span className="text-[11px] font-bold text-white/60">
+                            <span className="text-[11px] font-bold text-white/65">
                               مستوى {lvl} · {rank.title}
                             </span>
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          disabled={already}
-                          onClick={() => onAddFriend(p)}
-                          className={`rounded-lg px-3.5 py-1.5 text-xs font-black cursor-pointer shrink-0 ${
-                            already
-                              ? 'bg-[#4ade80]/20 text-[#86efac] cursor-default'
-                              : 'bg-[#22b8f5] text-[#05182e] hover:brightness-110'
-                          }`}
-                        >
-                          {already ? 'صديق ✓' : 'إضافة'}
-                        </button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {onInspectPlayer && (
+                            <button
+                              type="button"
+                              aria-label="عرض الملف"
+                              onClick={() =>
+                                onInspectPlayer({
+                                  uid: p.uid,
+                                  displayName: p.displayName,
+                                  sk: p.sk,
+                                  hat: p.hat,
+                                  xp: p.xp,
+                                })
+                              }
+                              className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 text-slate-200 hover:bg-white/20 cursor-pointer"
+                            >
+                              <Eye className="w-4 h-4" />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={already}
+                            onClick={() => onAddFriend(p)}
+                            className={`rounded-lg px-3.5 py-1.5 text-xs font-black cursor-pointer shrink-0 ${
+                              already
+                                ? 'bg-[#4ade80]/20 text-[#86efac] cursor-default'
+                                : 'bg-[#22b8f5] text-[#05182e] hover:brightness-110'
+                            }`}
+                          >
+                            {already ? 'صديق' : 'إرسال طلب'}
+                          </button>
+                        </div>
                       </div>
                     );
                   })}
@@ -766,3 +847,130 @@ export const SocialModal: React.FC<SocialModalProps> = ({
     </div>
   );
 };
+
+function LanPartyPanel({
+  selfUid,
+  selfName,
+  selfSk,
+  onNotify,
+}: {
+  selfUid: string;
+  selfName: string;
+  selfSk: number;
+  onNotify: (msg: string) => void;
+}) {
+  const [session, setSession] = useState<LanRoomSession | null>(null);
+  const [peers, setPeers] = useState<LanPeerInfo[]>([]);
+  const [codeInput, setCodeInput] = useState('');
+
+  React.useEffect(() => {
+    return () => {
+      session?.dispose();
+    };
+  }, [session]);
+
+  const startRoom = (code: string, isHost: boolean) => {
+    session?.dispose();
+    const next = new LanRoomSession(
+      {
+        roomCode: code,
+        peerId: selfUid,
+        displayName: selfName,
+        sk: selfSk,
+        hat: 0,
+        isHost,
+      },
+      {
+        onPeersChange: (list) => setPeers(list),
+        onStartMatch: (mode) => onNotify(`بدأت مباراة LAN في طور ${mode}`),
+      }
+    );
+    setSession(next);
+    setPeers(next.getPeers());
+    onNotify(isHost ? `تم إنشاء غرفة LAN: ${next.roomCode}` : `انضممت إلى غرفة LAN: ${next.roomCode}`);
+  };
+
+  const handleJoin = () => {
+    const clean = normalizeLanRoomCode(codeInput);
+    if (!clean) {
+      onNotify('أدخل رمز الغرفة الذي أنشأه مضيف الشبكة المحلية.');
+      return;
+    }
+    startRoom(clean, false);
+  };
+
+  const handleLeave = () => {
+    session?.dispose();
+    setSession(null);
+    setPeers([]);
+    onNotify('تم الخروج من غرفة LAN');
+  };
+
+  return (
+    <div className="rounded-xl border border-cyan-400/30 bg-[#081933]/90 p-2.5 space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 text-xs font-black text-cyan-200">
+          <Wifi className="w-4 h-4 text-cyan-300" />
+          <span>غرفة شبكة محلية (نفس المتصفح أو Wi-Fi)</span>
+        </div>
+        {session ? (
+          <div className="flex items-center gap-2">
+            <span
+              dir="ltr"
+              className="rounded-md bg-cyan-500/20 border border-cyan-300/40 px-2 py-0.5 text-[11px] font-black text-cyan-100 tabular-nums"
+            >
+              {session.roomCode}
+            </span>
+            <button
+              type="button"
+              onClick={handleLeave}
+              className="rounded-md bg-rose-500/25 px-2 py-0.5 text-[10px] font-black text-rose-200 cursor-pointer"
+            >
+              مغادرة
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center gap-1.5">
+            <input
+              type="text"
+              dir="ltr"
+              value={codeInput}
+              onChange={(e) => setCodeInput(e.target.value)}
+              placeholder="رمز الغرفة"
+              className="w-24 h-7 rounded-md border border-white/15 bg-black/40 px-2 text-[11px] font-bold text-white uppercase placeholder:text-slate-500"
+            />
+            <button
+              type="button"
+              onClick={handleJoin}
+              className="h-7 rounded-md bg-white/15 px-2.5 text-[11px] font-black text-white hover:bg-white/25 cursor-pointer"
+            >
+              انضمام
+            </button>
+            <button
+              type="button"
+              onClick={() => startRoom(generateLanRoomCode(), true)}
+              className="h-7 rounded-md bg-cyan-500 px-2.5 text-[11px] font-black text-[#031326] hover:bg-cyan-400 cursor-pointer"
+            >
+              إنشاء غرفة
+            </button>
+          </div>
+        )}
+      </div>
+
+      {session && (
+        <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-slate-200">
+          <span className="text-slate-400">المتصلون ({peers.length}):</span>
+          {peers.map((p) => (
+            <span
+              key={p.peerId}
+              className="rounded bg-white/10 px-2 py-0.5 text-cyan-100"
+            >
+              {p.displayName} {p.isHost ? '(مضيف)' : ''}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+

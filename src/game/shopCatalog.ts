@@ -3,6 +3,7 @@ import {
   HATS,
   SKINS,
   TRAILS,
+  WEAPON_SKINS,
   type PlayerSaveData,
   type RarityId,
   type ShopCategory,
@@ -10,10 +11,10 @@ import {
 
 export const SHOP_STORAGE_KEY = 'ba6_shop_v1';
 
-export type ShopSectionTab = 'offers' | 'wheels' | 'bundles' | 'free' | 'gems' | 'extras';
+export type ShopSectionTab = 'offers' | 'catalog' | 'wheels' | 'bundles' | 'free' | 'gems' | 'extras';
 
 export interface ShopRewardItem {
-  kind: 'skin' | 'emote' | 'hat' | 'trail' | 'coins' | 'gems';
+  kind: 'skin' | 'emote' | 'hat' | 'trail' | 'weapon' | 'coins' | 'gems';
   index?: number;
   amount?: number;
   label: string;
@@ -129,6 +130,72 @@ export function canClaimCooldown(lastClaimMs: number, cooldownMs: number, nowMs 
 
 export const SHOP_OFFERS: ShopOfferDef[] = [
   {
+    id: 'offer_winter_girl',
+    section: 'offers',
+    title: 'فتاة الشتاء',
+    subtitle: 'سكن GLB أنيق متكامل',
+    description: 'سكن فتاة الشتاء الكامل مع دعم كامل لجميع الحركات والرقصات وتركيب القبعات والأقنعة.',
+    rarity: 'legend',
+    badge: 'مميز',
+    priceCurrency: 'gems',
+    price: 85,
+    stockLimit: 1,
+    theme: 'cyan',
+    expiresCycleHours: 48,
+    previewTarget: { cat: 'sk', index: 28 },
+    rewards: [{ kind: 'skin', index: 28, label: 'فتاة الشتاء' }],
+  },
+  {
+    id: 'offer_tactical_agent',
+    section: 'offers',
+    title: 'العميل التكتيكي V2',
+    subtitle: 'سكن خرافي قتالي GLB',
+    description: 'العميل التكتيكي المطوّر بالكامل مع جميع الحركات القتالية والرقصات وتركيب القبعات والأقنعة.',
+    rarity: 'mythic',
+    badge: 'حصري',
+    priceCurrency: 'gems',
+    price: 115,
+    originalPrice: 135,
+    discountPct: 15,
+    stockLimit: 1,
+    theme: 'cyan',
+    expiresCycleHours: 48,
+    previewTarget: { cat: 'sk', index: 29 },
+    rewards: [{ kind: 'skin', index: 29, label: 'العميل التكتيكي V2' }],
+  },
+  {
+    id: 'offer_doge_mask',
+    section: 'offers',
+    title: 'ماسك الدوج',
+    subtitle: 'قناع كامل للرأس GLB',
+    description: 'قناع دوج روبلوكس يغطي كامل الرأس بشكل مثالي ويعمل على جميع السكنات وGLB بدون تشويه.',
+    rarity: 'mythic',
+    badge: 'ماسك',
+    priceCurrency: 'gems',
+    price: 95,
+    stockLimit: 1,
+    theme: 'gold',
+    expiresCycleHours: 48,
+    previewTarget: { cat: 'hat', index: 16 },
+    rewards: [{ kind: 'hat', index: 16, label: 'ماسك الدوج' }],
+  },
+  {
+    id: 'offer_awp_ice',
+    section: 'offers',
+    title: 'AWP الجليد',
+    subtitle: 'قناص GLB بتأثير جليدي',
+    description: 'قناص L115 AWP الحقيقي بتأثيرات جليدية نيونية لامعة وألوان عالية الوضوح.',
+    rarity: 'mythic',
+    badge: 'سلاح GLB',
+    priceCurrency: 'gems',
+    price: 120,
+    stockLimit: 1,
+    theme: 'cyan',
+    expiresCycleHours: 48,
+    previewTarget: { cat: 'wp', index: 15 },
+    rewards: [{ kind: 'weapon', index: 15, label: 'AWP الجليد' }],
+  },
+  {
     id: 'offer_yamal_star',
     section: 'offers',
     title: 'موهبة الملعب',
@@ -137,9 +204,7 @@ export const SHOP_OFFERS: ShopOfferDef[] = [
     rarity: 'legend',
     badge: 'حصري',
     priceCurrency: 'gems',
-    price: 12,
-    originalPrice: 20,
-    discountPct: 40,
+    price: 75,
     stockLimit: 1,
     theme: 'cyan',
     expiresCycleHours: 48,
@@ -155,9 +220,7 @@ export const SHOP_OFFERS: ShopOfferDef[] = [
     rarity: 'legend',
     badge: 'جديد',
     priceCurrency: 'gems',
-    price: 12,
-    originalPrice: 20,
-    discountPct: 40,
+    price: 75,
     stockLimit: 1,
     theme: 'cyan',
     expiresCycleHours: 48,
@@ -173,9 +236,7 @@ export const SHOP_OFFERS: ShopOfferDef[] = [
     rarity: 'legend',
     badge: 'موسيقي',
     priceCurrency: 'coins',
-    price: 270,
-    originalPrice: 450,
-    discountPct: 40,
+    price: 2450,
     stockLimit: 1,
     theme: 'purple',
     expiresCycleHours: 24,
@@ -189,11 +250,9 @@ export const SHOP_OFFERS: ShopOfferDef[] = [
     subtitle: 'رقصة أنمي إيقاعية',
     description: 'انسيابية الورك مع حركات الكتف السريعة والموسيقى المتزامنة بالكامل.',
     rarity: 'mythic',
-    badge: 'جديد',
+    badge: 'نادر',
     priceCurrency: 'gems',
-    price: 12,
-    originalPrice: 20,
-    discountPct: 40,
+    price: 100,
     stockLimit: 1,
     theme: 'cyan',
     expiresCycleHours: 24,
@@ -209,9 +268,7 @@ export const SHOP_OFFERS: ShopOfferDef[] = [
     rarity: 'legend',
     badge: 'حماسي',
     priceCurrency: 'coins',
-    price: 260,
-    originalPrice: 420,
-    discountPct: 38,
+    price: 2350,
     stockLimit: 1,
     theme: 'orange',
     expiresCycleHours: 24,
@@ -225,11 +282,11 @@ export const SHOP_OFFERS: ShopOfferDef[] = [
     subtitle: 'سكن أسطوري جديد كلياً',
     description: 'شعر أشقر متموج بملامح أنمي واضحة، تيشيرت رمادي برباط وجينز أزرق مع حذاء رياضي أحمر وأبيض.',
     rarity: 'legend',
-    badge: 'جديد',
+    badge: 'عرض اليوم',
     priceCurrency: 'gems',
-    price: 12,
-    originalPrice: 20,
-    discountPct: 40,
+    price: 55,
+    originalPrice: 65,
+    discountPct: 15,
     stockLimit: 1,
     theme: 'pink',
     expiresCycleHours: 48,
@@ -243,11 +300,9 @@ export const SHOP_OFFERS: ShopOfferDef[] = [
     subtitle: 'سكن أسطوري بطابع الشارع',
     description: 'شعر أسود شائك بعيون أرجوانية لامعة، هودي سحاب أسود برسومات فضية وجينز داكن وحذاء سكيت.',
     rarity: 'legend',
-    badge: 'جديد',
+    badge: 'مميز',
     priceCurrency: 'gems',
-    price: 12,
-    originalPrice: 20,
-    discountPct: 40,
+    price: 65,
     stockLimit: 1,
     theme: 'purple',
     expiresCycleHours: 48,
@@ -262,11 +317,9 @@ export const SHOP_OFFERS: ShopOfferDef[] = [
     description: 'حركة إيقاعية ناعمة متزامنة مع الموسيقى الأصلية وتستمر بدون توقف في اللوبي.',
     rarity: 'legend',
     badge: 'موسيقي',
-    discountPct: 50,
     stockLimit: 1,
     priceCurrency: 'coins',
-    price: 250,
-    originalPrice: 500,
+    price: 2300,
     theme: 'cyan',
     expiresCycleHours: 24,
     previewTarget: { cat: 'em', index: 13 },
@@ -282,9 +335,7 @@ export const SHOP_OFFERS: ShopOfferDef[] = [
     badge: 'حصري',
     stockLimit: 1,
     priceCurrency: 'gems',
-    price: 13,
-    originalPrice: 22,
-    discountPct: 41,
+    price: 105,
     theme: 'gold',
     expiresCycleHours: 24,
     previewTarget: { cat: 'em', index: 14 },
@@ -522,6 +573,7 @@ export function rewardKeyOf(reward: ShopRewardItem): string | null {
   if (reward.kind === 'hat' && typeof reward.index === 'number') return `hat${reward.index}`;
   if (reward.kind === 'trail' && typeof reward.index === 'number') return `tr${reward.index}`;
   if (reward.kind === 'emote' && typeof reward.index === 'number') return `em${reward.index}`;
+  if (reward.kind === 'weapon' && typeof reward.index === 'number') return `wp${reward.index}`;
   return null;
 }
 
@@ -543,6 +595,7 @@ export function applyShopRewardsToSave(
   let hat = save.hat;
   let tr = save.tr;
   let em = save.em ?? 0;
+  let wp = save.wp ?? 0;
   let duplicateBonusCoins = 0;
   const granted: string[] = [];
 
@@ -599,11 +652,22 @@ export function applyShopRewardsToSave(
         if (equipFirst) em = r.index;
         granted.push(EMOTES[r.index].n);
       }
+    } else if (r.kind === 'weapon' && typeof r.index === 'number' && WEAPON_SKINS[r.index]) {
+      const k = `wp${r.index}`;
+      if (ownSet.has(k)) {
+        coins += 110;
+        duplicateBonusCoins += 110;
+        granted.push(`${WEAPON_SKINS[r.index].n} (+110 تعويض)`);
+      } else {
+        ownSet.add(k);
+        if (equipFirst) wp = r.index;
+        granted.push(WEAPON_SKINS[r.index].n);
+      }
     }
   }
 
   return {
-    next: { ...save, coins, gems, sk, hat, tr, em, own: Array.from(ownSet) },
+    next: { ...save, coins, gems, sk, hat, tr, em, wp, own: Array.from(ownSet) },
     granted,
     duplicateBonusCoins,
   };

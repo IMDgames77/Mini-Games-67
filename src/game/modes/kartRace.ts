@@ -24,6 +24,7 @@ import {
   makeCanvasTexture,
 } from '../textures';
 import { type ModeBuilderContext, type ModeController } from './types';
+import { clampToRoadSpline, RACE_MAP_HD_URL, setupRaceMapHd, type LoadedRaceMap } from '../raceMapLoader';
 
 export interface TrackTheme {
   A: number;
@@ -40,6 +41,7 @@ export interface TrackTheme {
   tree: number;
   isl: number;
   night?: number;
+  mapHd?: number;
 }
 
 export const TRACKS: TrackTheme[] = [
@@ -47,6 +49,7 @@ export const TRACKS: TrackTheme[] = [
   { A: 108, B: 78, e: 0.1, k: 3, top: 0xff8a3d, hor: 0xffd9a0, g1: '#e0b060', g2: '#d4a050', o1: '#b5651d', o2: '#e08a3a', sun: 0xffe0a0, tree: 0x7a8f2a, isl: 0xe0b060 },
   { A: 112, B: 76, e: 0.12, k: 2, top: 0x5aa8ff, hor: 0xe6f6ff, g1: '#f4fbff', g2: '#dbeefa', o1: '#4aa3d8', o2: '#9fd8f5', sun: 0xffffff, tree: 0x1b7a5a, isl: 0xf4fbff },
   { A: 104, B: 76, e: 0.08, k: 4, top: 0x050b24, hor: 0x162c63, g1: '#23a642', g2: '#177e32', o1: '#0b1e48', o2: '#1d448f', sun: 0xe2e8f0, tree: 0x1e8f3c, isl: 0x22c55e, night: 1 },
+  { A: 104, B: 74, e: 0.06, k: 3, top: 0x1d4ed8, hor: 0x93c5fd, g1: '#38bdf8', g2: '#0ea5e9', o1: '#0369a1', o2: '#0284c7', sun: 0xfffbeb, tree: 0x16a34a, isl: 0x22c55e, mapHd: 1 },
 ];
 
 interface KartRacer {
@@ -120,6 +123,21 @@ function getBillboardTextures(): THREE.CanvasTexture[] {
 }
 
 export function getNextTrackIndex(): number {
+  if (typeof window !== 'undefined') {
+    const raw = new URLSearchParams(window.location.search).get('track');
+    if (raw) {
+      const lower = raw.toLowerCase();
+      if (lower === 'map_hd' || lower === 'hd') {
+        lastTrackIdx = 4;
+        return 4;
+      }
+      const parsed = Number.parseInt(lower, 10);
+      if (Number.isFinite(parsed) && parsed >= 0 && parsed < TRACKS.length) {
+        lastTrackIdx = parsed;
+        return parsed;
+      }
+    }
+  }
   if (lastTrackIdx === -1) {
     lastTrackIdx = 3;
     return 3;
@@ -138,10 +156,30 @@ export function buildKartRaceMode(
 ): ModeController {
   const { scene, camera, particles, input, callbacks, minimapCanvas, mkMesh } = ctx;
   const TK = TRACKS[trackIndex] ?? TRACKS[0];
+  const isMapHd = Boolean(TK.mapHd);
+  let raceMapHd: LoadedRaceMap | null = null;
+  let raceMapDisposed = false;
+  let mapHdLoading = isMapHd;
+  let mapHdFailed = false;
+  const mapHdMinimapPts: THREE.Vector3[] = [];
+  let mapHdCenterX = 0;
+  let mapHdCenterZ = 0;
+  let mapHdScale = 0.4;
 
   scene.background = new THREE.Color(TK.hor);
-  scene.fog = TK.night ? new THREE.FogExp2(0x10224f, 0.0044) : new THREE.Fog(TK.hor, 165, 395);
-  createSkyDome(scene, TK.top, TK.hor);
+  scene.fog = TK.night
+    ? new THREE.FogExp2(0x10224f, 0.0044)
+    : isMapHd
+      ? new THREE.Fog(TK.hor, 280, 620)
+      : new THREE.Fog(TK.hor, 165, 395);
+  const prevCamFar = camera.far;
+  if (isMapHd) {
+    camera.far = Math.max(camera.far, 1600);
+    camera.updateProjectionMatrix();
+  }
+  if (!isMapHd) {
+    createSkyDome(scene, TK.top, TK.hor);
+  }
 
   if (TK.night) {
     let dirIdx = 0;
@@ -178,28 +216,75 @@ export function buildKartRaceMode(
   const _cB = new THREE.Vector3();
   const _tnOut = new THREE.Vector3();
   const _nmOut = new THREE.Vector3();
+  const _mapHdTmp = new THREE.Vector3();
+  const _physPrev = new THREE.Vector3();
+  const _physPos = new THREE.Vector3();
+  const _physVel = new THREE.Vector3();
 
   const trackY = (t: number): number => computeTrackElevation(t, trackIndex);
   const cAt = (t: number, out = new THREE.Vector3()): THREE.Vector3 => {
+    if (raceMapHd) {
+      const s = raceMapHd.sampleRoadAtFraction(t / TP, _mapHdTmp);
+      return out.copy(s.point);
+    }
     const [tx, tz] = computeTrackXZ(t, A, B, TK.e, TK.k);
     return out.set(tx, trackY(t), tz);
   };
   const tnAt = (t: number, out = new THREE.Vector3()): THREE.Vector3 => {
+    if (raceMapHd) {
+      const s = raceMapHd.sampleRoadAtFraction(t / TP, _mapHdTmp);
+      return out.copy(s.forward);
+    }
     cAt(t + 0.002, _cA);
     cAt(t - 0.002, _cB);
     return out.copy(_cA).sub(_cB).normalize();
   };
   const nmAt = (t: number, out = new THREE.Vector3()): THREE.Vector3 => {
+    if (raceMapHd) {
+      const s = raceMapHd.sampleRoadAtFraction(t / TP, _mapHdTmp);
+      return out.copy(s.right);
+    }
     const d = tnAt(t, _tnOut);
     return out.set(d.z, 0, -d.x).normalize();
   };
   const hdAt = (t: number): number => {
+    if (raceMapHd) {
+      return raceMapHd.sampleRoadAtFraction(t / TP, _mapHdTmp).heading;
+    }
     const d = tnAt(t, _tnOut);
     return Math.atan2(d.x, d.z);
   };
+  const hwAt = (t: number): number => {
+    if (raceMapHd) {
+      return Math.max(4.5, Math.min(12, raceMapHd.sampleRoadAtFraction(t / TP, _mapHdTmp).halfWidth));
+    }
+    return HW;
+  };
 
-  const clds = addClouds(scene, 36, 12, 135);
-  mkMesh(new THREE.SphereGeometry(7, 16, 12), new THREE.MeshBasicMaterial({ color: TK.sun }), -120, 58, -160).castShadow = false;
+  // Procedural world containers (kept empty when map_hd.glb is active so ZERO overlap occurs!)
+  let clds: THREE.Group[] = [];
+  let oc: THREE.Texture | null = null;
+  let startLights: THREE.Mesh[] = [];
+  let boostPads: THREE.Vector3[] = [];
+  let jumpRamps: Array<{ t: number; p: THREE.Vector3 }> = [];
+  let rcoins: Array<{ m: THREE.Group; baseY: number; phase: number; on: boolean }> = [];
+  let hammers: Array<{ t: number; p: THREE.Vector3; m: THREE.Mesh; a: number }> = [];
+  let laserGates: Array<{ t: number; p: THREE.Vector3; n: THREE.Vector3; m: THREE.Mesh; lane: number; phase: number }> = [];
+  let boulders: Array<{ t: number; p: THREE.Vector3; n: THREE.Vector3; m: THREE.Mesh; lane: number; phase: number }> = [];
+  let chicanes: Array<{ t: number; lane: number; x: number; z: number }> = [];
+  let itemBoxes: Array<{ m: THREE.Group; t: number }> = [];
+  const pts: THREE.Vector3[] = [];
+  let mxx = 1;
+  let mzz = 1;
+  let ms = 0.4;
+  const mmx = minimapCanvas ? minimapCanvas.getContext('2d') : null;
+  const mmc = ['#ff3d00', '#00e5ff', '#ffeb3b', '#e040fb'];
+
+  const buildProceduralWorld = () => {
+    createSkyDome(scene, TK.top, TK.hor);
+    clds = addClouds(scene, 36, 12, 135);
+    mkMesh(new THREE.SphereGeometry(7, 16, 12), new THREE.MeshBasicMaterial({ color: TK.sun }), -120, 58, -160).castShadow = false;
+
 
   // Road mesh (cleanly elevated above grass apron with polygonOffset to prevent any Z-fighting)
   const pos: number[] = [];
@@ -439,7 +524,7 @@ export function buildKartRaceMode(
   }
   const oc0 = cachedOceanTex[trackIndex];
 
-  const oc =
+  oc =
     trackIndex === 0
       ? loadTileTexture(AS.TILES.water, 30, 30)
       : trackIndex === 2
@@ -482,18 +567,16 @@ export function buildKartRaceMode(
     mkMesh(new THREE.ConeGeometry(2.5, 2, 8), TK.tree, q.position.x, q.position.y + 5.2, q.position.z).castShadow = false;
   }
 
-  const pts: THREE.Vector3[] = [];
-  let mxx = 1;
-  let mzz = 1;
+  pts.length = 0;
+  mxx = 1;
+  mzz = 1;
   for (let i = 0; i <= 80; i++) {
     const p = cAt((i / 80) * TP, new THREE.Vector3());
     pts.push(p);
     mxx = Math.max(mxx, Math.abs(p.x));
     mzz = Math.max(mzz, Math.abs(p.z));
   }
-  const ms = Math.min(46 / mxx, 34 / mzz);
-  const mmx = minimapCanvas ? minimapCanvas.getContext('2d') : null;
-  const mmc = ['#ff3d00', '#00e5ff', '#ffeb3b', '#e040fb'];
+  ms = Math.min(46 / mxx, 34 / mzz);
 
   // Raised beveled 3D curbs (outer lip raised) + sloped Z-fighting-free outer grass apron
   addRibbon(HW, HW + 1.35, 0.1, 0.24, cb, -1, 0.45);
@@ -516,7 +599,7 @@ export function buildKartRaceMode(
 
   const gantryMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.65, roughness: 0.35 });
   const trimMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45 });
-  const startLights = [0, 1, 2].map((i) => {
+  startLights = [0, 1, 2].map((i) => {
     const lt = new THREE.Mesh(
       new THREE.SphereGeometry(0.55, 12, 10),
       new THREE.MeshBasicMaterial({ color: 0x331111 })
@@ -972,7 +1055,7 @@ export function buildKartRaceMode(
     a.castShadow = false;
     scene.add(a);
   });
-  const boostPads = [0.5, 1.0, 2.2, 3.05, 3.6, 5.0].map((t) => {
+  boostPads = [0.5, 1.0, 2.2, 3.05, 3.6, 5.0].map((t) => {
     const p = cAt(t, new THREE.Vector3());
     const pad = mkMesh(
       new THREE.BoxGeometry(5.2, 0.08, 4.2),
@@ -999,7 +1082,7 @@ export function buildKartRaceMode(
     roughness: 0.32,
     metalness: 0.18,
   });
-  const jumpRamps = [1.82, 4.32].map((t) => {
+  jumpRamps = [1.82, 4.32].map((t) => {
     const p = cAt(t, new THREE.Vector3());
     const rampGrp = new THREE.Group();
     const deck = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.35, 6.2), rampTopMat);
@@ -1021,7 +1104,7 @@ export function buildKartRaceMode(
     return { t, p };
   });
 
-  const rcoins = [0.6, 1.3, 2.5, 3.1, 4.0, 5.2].map((t, idx) => {
+  rcoins = [0.6, 1.3, 2.5, 3.1, 4.0, 5.2].map((t, idx) => {
     const p = cAt(t, _cOut);
     const cg = new THREE.Group();
     const outerRing = new THREE.Mesh(
@@ -1057,7 +1140,7 @@ export function buildKartRaceMode(
     return { m: cg, baseY: p.y + 1.15, phase: idx * 0.9, on: true };
   });
 
-  const hammers = [1.6, 3.05, 4.65].map((t) => {
+  hammers = [1.6, 3.05, 4.65].map((t) => {
     const p = cAt(t, new THREE.Vector3());
     mkMesh(new THREE.CylinderGeometry(0.4, 0.4, 3, 8), 0x777777, p.x, p.y + 1.5, p.z);
     const m = mkMesh(new THREE.BoxGeometry(9.2, 0.6, 0.6), 0xff1744, p.x, p.y + 2.5, p.z);
@@ -1065,7 +1148,7 @@ export function buildKartRaceMode(
   });
 
   // Dynamic Laser Sweeper Gates
-  const laserGates = [1.25, 3.95].map((t, idx) => {
+  laserGates = [1.25, 3.95].map((t, idx) => {
     const p = cAt(t, new THREE.Vector3());
     const n = nmAt(t, new THREE.Vector3());
     const beam = new THREE.Mesh(
@@ -1079,7 +1162,7 @@ export function buildKartRaceMode(
   });
 
   // Rolling Hazard Boulders
-  const boulders = [2.65, 5.45].map((t, idx) => {
+  boulders = [2.65, 5.45].map((t, idx) => {
     const p = cAt(t, new THREE.Vector3());
     const n = nmAt(t, new THREE.Vector3());
     const rock = new THREE.Mesh(
@@ -1092,7 +1175,7 @@ export function buildKartRaceMode(
   });
 
   // Staggered Concrete Chicane Walls
-  const chicanes = [
+  chicanes = [
     { t: 0.68, lane: -3.2 },
     { t: 0.76, lane: 3.2 },
     { t: 4.92, lane: 3.1 },
@@ -1114,7 +1197,7 @@ export function buildKartRaceMode(
   });
 
   // Glowing Gift-Box Powerups with Gold Ribbon + Orbiting Energy Torus
-  const itemBoxes = [0.9, 1.7, 2.9, 3.8, 4.6, 5.5].map((t) => {
+  itemBoxes = [0.9, 1.7, 2.9, 3.8, 4.6, 5.5].map((t) => {
     const p = cAt(t, _cOut);
     const n = nmAt(t, _nmOut);
     const o = (Math.random() * 2 - 1) * (HW - 2.5);
@@ -1142,6 +1225,11 @@ export function buildKartRaceMode(
     scene.add(bg);
     return { m: bg, t: 0 };
   });
+  }; // end buildProceduralWorld
+
+  if (!isMapHd) {
+    buildProceduralWorld();
+  }
 
   const save = callbacks.getSave();
   const dfMul = 0.92 + (save.df ?? 1) * 0.09;
@@ -1207,6 +1295,7 @@ export function buildKartRaceMode(
     if (u.lL && u.lR && u.aL && u.aR) {
       u.lL.rotation.x = u.lR.rotation.x = -1.45;
       u.aL.rotation.x = u.aR.rotation.x = -1.15;
+      u.syncGlbRig?.();
     }
     gp.add(bn);
 
@@ -1366,8 +1455,87 @@ export function buildKartRaceMode(
   const _camTargetPos = new THREE.Vector3();
   const _fwd = new THREE.Vector3();
   const _tp = new THREE.Vector3();
-  camera.position.set(me.x - Math.sin(me.h) * 6.2, 2.7, me.z - Math.cos(me.h) * 6.2);
-  camera.lookAt(me.x + Math.sin(me.h) * 5, 1.1, me.z + Math.cos(me.h) * 5);
+  camera.position.set(me.x - Math.sin(me.h) * 6.2, me.y + 2.7, me.z - Math.cos(me.h) * 6.2);
+  camera.lookAt(me.x + Math.sin(me.h) * 5, me.y + 1.1, me.z + Math.cos(me.h) * 5);
+
+  const applyMapHdLoaded = (loaded: LoadedRaceMap) => {
+    raceMapHd = loaded;
+    mapHdLoading = false;
+
+    // Build exact minimap polyline & bounds from map_hd centerline waypoints
+    mapHdMinimapPts.length = 0;
+    const wps = loaded.layout.waypoints;
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    for (let i = 0; i < wps.length; i++) {
+      mapHdMinimapPts.push(wps[i]);
+      if (wps[i].x < minX) minX = wps[i].x;
+      if (wps[i].x > maxX) maxX = wps[i].x;
+      if (wps[i].z < minZ) minZ = wps[i].z;
+      if (wps[i].z > maxZ) maxZ = wps[i].z;
+    }
+    mapHdCenterX = (minX + maxX) * 0.5;
+    mapHdCenterZ = (minZ + maxZ) * 0.5;
+    const spanX = Math.max(10, maxX - minX);
+    const spanZ = Math.max(10, maxZ - minZ);
+    mapHdScale = Math.min(92 / spanX, 68 / spanZ);
+
+    // Snap every kart cleanly onto the road centerline spawn grid facing forward tangent
+    karts.forEach((k, idx) => {
+      const sp = loaded.layout.spawnPoints[idx] ?? loaded.layout.spawnPoints[0];
+      if (!sp) return;
+      k.x = sp.position.x;
+      k.y = sp.position.y;
+      k.z = sp.position.z;
+      k.h = sp.heading;
+      k.v = 0;
+      k.vy = 0;
+      k.pitch = 0;
+      k.rl = 0;
+      k.la = -((idx + 1) * 0.02);
+      k.prog = k.la;
+      k.g.position.set(k.x, k.y, k.z);
+      k.g.rotation.set(0, k.h, 0);
+    });
+
+    camera.position.set(me.x - Math.sin(me.h) * 6.8, me.y + 3.0, me.z - Math.cos(me.h) * 6.8);
+    camera.lookAt(me.x + Math.sin(me.h) * 6, me.y + 1.2, me.z + Math.cos(me.h) * 6);
+    callbacks.onBannerMsg('حلبة سباق HD جاهزة!');
+  };
+
+  if (isMapHd) {
+    void setupRaceMapHd(scene, RACE_MAP_HD_URL, { racerCount: karts.length, targetWorldSpan: 245 })
+      .then((loaded) => {
+        if (raceMapDisposed) {
+          loaded.dispose();
+          return;
+        }
+        applyMapHdLoaded(loaded);
+      })
+      .catch(() => {
+        if (raceMapDisposed) return;
+        mapHdLoading = false;
+        mapHdFailed = true;
+        // Graceful offline fallback only if map_hd.glb truly fails to load
+        buildProceduralWorld();
+        karts.forEach((k, idx) => {
+          const t0 = -0.015 - idx * 0.04;
+          const lat = idx % 2 === 0 ? -2.3 : 2.3;
+          const p = cAt(t0, _cOut);
+          const n = nmAt(t0, _nmOut);
+          k.x = p.x + n.x * lat;
+          k.y = p.y + 0.08;
+          k.z = p.z + n.z * lat;
+          k.h = hdAt(t0);
+          k.la = t0;
+          k.prog = t0;
+          k.g.position.set(k.x, k.y, k.z);
+          k.g.rotation.set(0, k.h, 0);
+        });
+      });
+  }
 
   const stepK = (k: KartRacer, st: number, dr: boolean, nt: boolean, dt: number) => {
     let bt = 0;
@@ -1401,7 +1569,7 @@ export function buildKartRaceMode(
           if (!k.ai) {
             sfx.boost();
             shake = Math.max(shake, 0.14);
-            callbacks.onBannerMsg('قفزة هوائية! 🛫');
+            callbacks.onBannerMsg('قفزة هوائية!');
             callbacks.onChallengeEvent('turbo', 1);
           }
           break;
@@ -1409,9 +1577,39 @@ export function buildKartRaceMode(
       }
     }
 
-    // Continuous Crash Guardrail Wall-Slide Physics (no accidental falling off track corners!)
-    const maxSafeLane = HW + 1.15;
-    if (!k.fall && lat > maxSafeLane && lat <= HW + 16) {
+    const curHw = hwAt(k.la);
+    const maxSafeLane = curHw + (raceMapHd ? -0.65 : 1.15);
+    if (raceMapHd && !k.fall) {
+      // Unconditional invisible spline guardrails: karts can NEVER leave the road or clip into water/whale/trees
+      const spClamp = clampToRoadSpline(
+        k.x,
+        k.z,
+        Math.sin(k.h) * k.v,
+        Math.cos(k.h) * k.v,
+        raceMapHd.layout.waypoints,
+        raceMapHd.layout.halfWidths,
+        0.78
+      );
+      if (spClamp.hit) {
+        k.x = spClamp.x;
+        k.z = spClamp.z;
+        const speedMag = Math.hypot(spClamp.vx, spClamp.vz);
+        k.v = Math.min(k.v * 0.92, Math.max(k.v * 0.65, speedMag));
+        if (speedMag > 1.2) {
+          const slideHeading = Math.atan2(spClamp.vx, spClamp.vz);
+          const dh = Math.atan2(Math.sin(slideHeading - k.h), Math.cos(slideHeading - k.h));
+          k.h += dh * 0.45;
+        }
+        if (k.sparkCd <= 0 && k.v > 8) {
+          k.sparkCd = 0.09;
+          particles.emitSpark(k.x, k.y + 0.42, k.z, -Math.sin(k.h) * 3.5, 2.1, -Math.cos(k.h) * 3.5, 0xffab00, 3, 4.5, 14, 0.22, 0.85);
+          if (!k.ai) {
+            sfx.spark();
+            shake = Math.max(shake, 0.06);
+          }
+        }
+      }
+    } else if (!k.fall && lat > maxSafeLane && lat <= curHw + 16) {
       const slide = clampKartToBarrier(k.lane, k.h, hdAt(k.la), maxSafeLane);
       if (slide.hit) {
         k.lane = slide.clampedLane;
@@ -1443,7 +1641,8 @@ export function buildKartRaceMode(
       }
     }
 
-    const groundY = p.y + 0.08;
+    const rayRoadY = raceMapHd ? raceMapHd.groundYAt(k.x, k.z, k.y) : null;
+    const groundY = rayRoadY !== null ? rayRoadY + 0.12 : p.y + (raceMapHd ? 0.12 : 0.08);
     if (k.fall) {
       k.vy -= 30 * dt;
       k.y += k.vy * dt;
@@ -1457,12 +1656,18 @@ export function buildKartRaceMode(
         k.h = hdAt(k.la);
         sfx.tone(150, 0.3, 'sine', 0.1);
       }
-    } else if (lat > HW + 16) {
+    } else if (!raceMapHd && lat > HW + 16) {
       k.fall = 1;
       k.vy = 0;
     } else if (k.y > groundY + 0.12 || k.vy > 0.2) {
-      k.vy -= 26 * dt;
+      k.vy -= (raceMapHd ? 34 : 28) * dt;
+      k.vy = Math.max(-22, Math.min(raceMapHd ? 7.2 : 10.5, k.vy));
       k.y += k.vy * dt;
+      const maxAirOffset = raceMapHd ? 4.2 : 6.0;
+      if (k.y > groundY + maxAirOffset) {
+        k.y = groundY + maxAirOffset;
+        if (k.vy > 0) k.vy = 0;
+      }
       if (k.y <= groundY) {
         k.y = groundY;
         if (k.vy < -5) {
@@ -1476,7 +1681,7 @@ export function buildKartRaceMode(
         k.vy = 0;
       }
     } else {
-      k.y += (groundY - k.y) * Math.min(1, dt * 16);
+      k.y += (groundY - k.y) * Math.min(1, dt * 18);
       k.vy = 0;
     }
 
@@ -1690,8 +1895,49 @@ export function buildKartRaceMode(
 
     k.v += (mx - k.v) * Math.min(1, dt * (k.v < mx ? 1.4 * k.speedMul : 2.6));
     k.h -= st * (dr ? 2.8 : 1.9) * k.handlingMul * Math.min(k.v / 10, 1) * dt;
-    k.x += Math.sin(k.h) * k.v * dt;
-    k.z += Math.cos(k.h) * k.v * dt;
+    if (raceMapHd) {
+      _physPrev.set(k.x, k.y, k.z);
+      _physPos.set(k.x, k.y, k.z);
+      _physVel.set(Math.sin(k.h) * k.v, k.vy, Math.cos(k.h) * k.v);
+      raceMapHd.updateRacerPhysics(
+        {
+          pos: _physPos,
+          prevPos: _physPrev,
+          vel: _physVel,
+          radius: 1.15,
+          grounded: Math.abs(k.y - groundY) < 0.35,
+          lap: Math.max(1, Math.floor(Math.max(k.prog, 0) / TP) + 1),
+          checkpoint: 0,
+        },
+        dt,
+        {
+          onRampBoost: () => {
+            if (k.rampCd <= 0) {
+              k.rampCd = 1.2;
+              k.vy = Math.max(k.vy, 9.2);
+              k.bs = Math.max(k.bs, 1.0);
+              if (!k.ai) {
+                sfx.boost();
+                shake = Math.max(shake, 0.14);
+              }
+            }
+          },
+          onItemPickup: () => {
+            if (!k.ai) {
+              me.n = Math.min(100, me.n + 30);
+              me.bombs = Math.min(3, me.bombs + 1);
+              sfx.pickup();
+              callbacks.onBannerMsg('تم الحصول على عنصر!');
+            }
+          },
+        }
+      );
+      k.x = _physPos.x;
+      k.z = _physPos.z;
+    } else {
+      k.x += Math.sin(k.h) * k.v * dt;
+      k.z += Math.cos(k.h) * k.v * dt;
+    }
 
     // Road slope & airborne pitch angle
     const pF = cAt(k.la + 0.04, _cA);
@@ -1700,7 +1946,7 @@ export function buildKartRaceMode(
       k.y > groundY + 0.2
         ? clamp(-k.vy * 0.032, -0.38, 0.38)
         : -computeTrackSlopePitch(pF.y - pB.y, Math.max(0.2, pF.distanceTo(pB)));
-    k.pitch += (targetPitch - k.pitch) * Math.min(1, dt * 10);
+    k.pitch = clamp(k.pitch + (targetPitch - k.pitch) * Math.min(1, dt * 10), -0.32, 0.32);
 
     k.wh.forEach((w) => {
       w.rotation.x += k.v * dt * 2.5;
@@ -1708,7 +1954,7 @@ export function buildKartRaceMode(
     k.g.position.set(k.x, k.y, k.z);
     k.g.rotation.y = k.h + (k.spin > 0 ? k.spin * 10 : 0);
     k.g.rotation.x = k.pitch;
-    k.rl += (-st * (dr ? 0.36 : 0.17) * Math.min(k.v / 18, 1) - k.rl) * Math.min(1, dt * 7);
+    k.rl = clamp(k.rl + (-st * (dr ? 0.32 : 0.16) * Math.min(k.v / 18, 1) - k.rl) * Math.min(1, dt * 7), -0.28, 0.28);
     k.g.rotation.z = k.rl;
     k.bn.rotation.z = -k.rl * 0.6;
     k.bn.rotation.y = st * 0.25;
@@ -1751,7 +1997,8 @@ export function buildKartRaceMode(
       boostActive: me.bs > 0,
       shieldActive: me.sh > 0,
       bombs: me.bombs,
-      countdown: cd > 0 ? Math.ceil(cd) : 0,
+      countdown: mapHdLoading && !mapHdFailed ? 0 : cd > 0 ? Math.ceil(cd) : 0,
+      loadingMap: mapHdLoading && !mapHdFailed,
       standings: ord,
     });
   };
@@ -1776,8 +2023,10 @@ export function buildKartRaceMode(
         bd.m.rotation.z = -bd.lane * 0.9;
         bd.m.rotation.x += simDt * 2.5;
       });
-      oc.offset.x += simDt * 0.03;
-      oc.offset.y += simDt * 0.015;
+      if (oc) {
+        oc.offset.x += simDt * 0.03;
+        oc.offset.y += simDt * 0.015;
+      }
       clds.forEach((g, i) => {
         g.position.x += simDt * (0.5 + (i % 3) * 0.2);
       });
@@ -1907,6 +2156,11 @@ export function buildKartRaceMode(
       shd.position.set(me.x, me.y + 1, me.z);
       shd.scale.setScalar(1 + Math.sin(t * 8) * 0.04);
 
+      if (mapHdLoading && !mapHdFailed) {
+        // Hold countdown cleanly until map_hd.glb finishes loading & karts snap to the road
+        emitHud();
+        return;
+      }
       if (cd > 0) {
         cd -= simDt;
         const ce = Math.ceil(cd);
@@ -2033,16 +2287,28 @@ export function buildKartRaceMode(
       sfx.updateEngine(me.v, me.bs, false);
       _fwd.set(Math.sin(me.h), 0, Math.cos(me.h));
       _camTargetPos.set(me.x, me.y + 2.6, me.z).addScaledVector(_fwd, -5.8);
+      // Spring-arm clearance: never let the chase camera dip below road/terrain height
+      if (raceMapHd) {
+        const camGround = raceMapHd.groundYAt(_camTargetPos.x, _camTargetPos.z, _camTargetPos.y);
+        if (camGround !== null && _camTargetPos.y < camGround + 1.35) {
+          _camTargetPos.y = camGround + 1.35;
+        }
+      } else if (_camTargetPos.y < me.y + 1.25) {
+        _camTargetPos.y = me.y + 1.25;
+      }
       camera.position.lerp(_camTargetPos, 1 - Math.exp(-7 * dt));
+      if (camera.position.y < me.y + 1.15) {
+        camera.position.y = me.y + 1.15;
+      }
       if (shake > 0) {
         shake = Math.max(0, shake - dt * 1.4);
         const amp = shake * shake * 0.65;
         camera.position.x += (Math.random() - 0.5) * amp;
         camera.position.y += (Math.random() - 0.5) * amp;
       }
-      camera.lookAt(me.x + _fwd.x * 5, me.y + 1.1, me.z + _fwd.z * 5);
+      camera.lookAt(me.x + _fwd.x * 5.2, me.y + 1.1, me.z + _fwd.z * 5.2);
 
-      const targetFov = 62 + (me.bs > 0 ? 20 : 0) + clamp((me.v - 18) * 0.48, 0, 8);
+      const targetFov = clamp(62 + (me.bs > 0 ? 16 : 0) + (me.v - 18) * 0.42, 60, 82);
       camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-5 * dt));
       camera.updateProjectionMatrix();
 
@@ -2052,36 +2318,43 @@ export function buildKartRaceMode(
         const mScaleX = mw / 110;
         const mScaleY = mh / 82;
         mmx.clearRect(0, 0, mw, mh);
-        mmx.fillStyle = 'rgba(10,16,45,.78)';
+        mmx.fillStyle = 'rgba(7,12,24,.84)';
         mmx.fillRect(0, 0, mw, mh);
-        mmx.strokeStyle = '#4fc3f7';
-        mmx.lineWidth = 4.5;
-        mmx.lineJoin = 'round';
-        mmx.beginPath();
-        pts.forEach((p, i) =>
-          i
-            ? mmx.lineTo(mw * 0.5 + p.x * ms * mScaleX, mh * 0.5 + p.z * ms * mScaleY)
-            : mmx.moveTo(mw * 0.5 + p.x * ms * mScaleX, mh * 0.5 + p.z * ms * mScaleY)
-        );
-        mmx.closePath();
-        mmx.stroke();
+        const activePts = mapHdMinimapPts.length >= 8 ? mapHdMinimapPts : pts;
+        const cxOff = mapHdMinimapPts.length >= 8 ? mapHdCenterX : 0;
+        const czOff = mapHdMinimapPts.length >= 8 ? mapHdCenterZ : 0;
+        const activeScale = mapHdMinimapPts.length >= 8 ? mapHdScale : ms;
+        if (activePts.length > 1) {
+          mmx.strokeStyle = '#38bdf8';
+          mmx.lineWidth = 4.2;
+          mmx.lineJoin = 'round';
+          mmx.beginPath();
+          activePts.forEach((p, i) => {
+            const px = mw * 0.5 + (p.x - cxOff) * activeScale * mScaleX;
+            const pz = mh * 0.5 + (p.z - czOff) * activeScale * mScaleY;
+            if (i) mmx.lineTo(px, pz);
+            else mmx.moveTo(px, pz);
+          });
+          mmx.closePath();
+          mmx.stroke();
+        }
         karts.forEach((k, i) => {
-          const px = mw * 0.5 + k.x * ms * mScaleX;
-          const pz = mh * 0.5 + k.z * ms * mScaleY;
+          const px = mw * 0.5 + (k.x - cxOff) * activeScale * mScaleX;
+          const pz = mh * 0.5 + (k.z - czOff) * activeScale * mScaleY;
           if (!i) {
             mmx.beginPath();
-            mmx.arc(px, pz, 6.5 + Math.sin(t * 8) * 1.3, 0, Math.PI * 2);
-            mmx.strokeStyle = 'rgba(0, 229, 255, 0.55)';
+            mmx.arc(px, pz, 6.2 + Math.sin(t * 8) * 1.2, 0, Math.PI * 2);
+            mmx.strokeStyle = 'rgba(56, 189, 248, 0.58)';
             mmx.lineWidth = 1.4;
             mmx.stroke();
           }
           mmx.fillStyle = mmc[i];
           mmx.beginPath();
-          mmx.arc(px, pz, i ? 2.8 : 4.6, 0, Math.PI * 2);
+          mmx.arc(px, pz, i ? 2.8 : 4.5, 0, Math.PI * 2);
           mmx.fill();
           if (!i) {
             mmx.strokeStyle = '#ffffff';
-            mmx.lineWidth = 1.8;
+            mmx.lineWidth = 1.6;
             mmx.stroke();
           }
         });
@@ -2094,6 +2367,13 @@ export function buildKartRaceMode(
       }
     },
     dispose() {
+      raceMapDisposed = true;
+      camera.far = prevCamFar;
+      camera.updateProjectionMatrix();
+      if (raceMapHd) {
+        raceMapHd.dispose();
+        raceMapHd = null;
+      }
       sfx.stopEngine();
     },
   };

@@ -499,7 +499,7 @@ export function createSkyDome(scene: THREE.Scene, cTop: number, cHor: number): v
       vertexShader:
         'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
       fragmentShader:
-        'uniform vec3 a;uniform vec3 b;varying vec3 p;void main(){float h=clamp(normalize(p).y*1.35+.08,0.,1.);gl_FragColor=vec4(mix(b,a,pow(h,.58)),1.);}',
+        'uniform vec3 a;uniform vec3 b;varying vec3 p;void main(){float h=clamp(normalize(p).y*1.35+.08,0.0001,1.);gl_FragColor=vec4(mix(b,a,pow(h,.58)),1.);}',
     })
   );
   dome.userData.isSkyDome = true;

@@ -20,14 +20,14 @@
         "coins": { "type": "integer", "description": "Player coin balance." },
         "gems": { "type": "integer", "description": "Player gem balance." },
         "xp": { "type": "integer", "description": "Total experience points." },
-        "sk": { "type": "integer", "description": "Equipped skin index (0..30)." },
-        "hat": { "type": "integer", "description": "Equipped hat index (0..20)." },
+        "sk": { "type": "integer", "description": "Equipped skin index (0..60)." },
+        "hat": { "type": "integer", "description": "Equipped hat index (0..30)." },
         "tr": { "type": "integer", "description": "Equipped trail index." },
         "kt": { "type": "integer", "description": "Equipped kart index." },
         "wp": { "type": "integer", "description": "Equipped weapon skin index." },
         "own": {
           "type": "array",
-          "description": "Bounded list of owned item IDs (max 120)."
+          "description": "Bounded list of owned item IDs (max 180)."
         },
         "snd": { "type": "integer", "description": "Audio toggle (0 or 1)." },
         "gq": { "type": "integer", "description": "Graphics quality (0 or 1)." },
@@ -180,6 +180,26 @@
     "/squadInvites/{inviteId}": {
       "schema": { "$ref": "#/entities/SquadInvite" },
       "description": "Squad invitation documents filtered by recipient UID."
+    },
+    "/appConfig/catalogOverrides": {
+      "schema": { "type": "object", "description": "Global admin-managed catalog overrides synced to all players." },
+      "description": "Public read, admin write global catalog overrides."
+    },
+    "/moderation/{targetUid}": {
+      "schema": { "type": "object", "description": "Admin moderation status, timed bans, and wipe requests." },
+      "description": "Readable by the affected user and admins; writable by admins only."
+    },
+    "/friendRequests/{reqId}": {
+      "schema": { "type": "object", "description": "Two-way friend requests with accept/reject lifecycle." },
+      "description": "Readable/deletable by sender and recipient; updated by recipient."
+    },
+    "/presence/{playerId}": {
+      "schema": { "type": "object", "description": "Live player presence status (online, in_match, in_squad, offline)." },
+      "description": "Readable by authenticated players; writable by owner only."
+    },
+    "/playerLikes/{targetUid}/voters/{voterUid}": {
+      "schema": { "type": "object", "description": "Unique persistent profile likes keyed by voter UID." },
+      "description": "Public read for authenticated users; create/delete by voter UID."
     }
   }
 }

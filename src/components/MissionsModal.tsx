@@ -107,7 +107,7 @@ export const MissionsModal: React.FC<MissionsModalProps> = ({
             >
               <span className="flex items-center gap-2">
                 <Zap className="w-5 h-5 fill-current" />
-                <span>استلام الكل ⚡ ({previewAll.claimedCount})</span>
+                <span>استلام الكل ({previewAll.claimedCount})</span>
               </span>
               <span className="flex items-center gap-2 text-xs sm:text-sm font-black tabular-nums">
                 {previewAll.coinsAdded > 0 && (
@@ -176,7 +176,7 @@ export const MissionsModal: React.FC<MissionsModalProps> = ({
                           title={refreshesLeft > 0 ? 'تبديل بتحدي يومي جديد فوراً' : 'تم استنفاد تبديلات اليوم (3/3)'}
                         >
                           <RefreshCw className="w-3 h-3" />
-                          <span>{refreshesLeft > 0 ? 'تبديل بتحدي جديد 🔄' : 'انتهى اليوم'}</span>
+                          <span>{refreshesLeft > 0 ? 'تبديل بتحدي جديد' : 'انتهى اليوم'}</span>
                         </button>
                       </div>
                     ) : (

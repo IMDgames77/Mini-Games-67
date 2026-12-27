@@ -51,6 +51,8 @@ export interface InputState {
     R: boolean; // Right
     dash: boolean;
     revive?: boolean;
+    crouch?: boolean;
+    sprint?: boolean;
   };
   justPressed: {
     A: boolean;
@@ -73,6 +75,7 @@ export interface InputState {
     spectateEmote?: 'clap' | 'fire' | 'laugh' | 'shield' | null;
     playEmoteIdx?: number | null;
     stopEmote?: boolean;
+    deployGlooWall?: boolean;
   };
   p2: Player2InputState;
   joyX: number;
@@ -232,6 +235,22 @@ export interface LoneWolfHudSnapshot {
   spectateLikes?: number;
   spectateEmote?: 'clap' | 'fire' | 'laugh' | 'shield' | null;
   activeEmoteIdx?: number | null;
+  hitHeadshot?: boolean;
+  playerDmg?: number;
+  mapSource?: 'glb' | 'procedural';
+  teamScoreboard?: Array<{
+    name: string;
+    team: 'blue' | 'red';
+    kills: number;
+    deaths: number;
+    dmg: number;
+    isPlayer: boolean;
+    alive: boolean;
+  }>;
+  glooWallsLeft?: number;
+  isCrouching?: boolean;
+  isSliding?: boolean;
+  isSprinting?: boolean;
 }
 
 export interface RacingHudSnapshot {
@@ -246,6 +265,7 @@ export interface RacingHudSnapshot {
   shieldActive: boolean;
   bombs: number;
   countdown: number; // >0 counting down, 0 started
+  loadingMap?: boolean;
   standings: Array<{
     name: string;
     color: string;
@@ -336,6 +356,7 @@ export interface DevRoomApi {
   playGlbClip: (clipName: string) => void;
   playEmoteIndex: (idx: number | null) => void;
   previewSkinIndex: (idx: number) => void;
+  previewHatIndex?: (idx: number) => void;
   loadGlbFile: (file: File) => Promise<{ clips: string[]; audit: import('../contentManifest').GlbAuditSummary }>;
   loadGlbUrl: (url: string, label?: string) => Promise<{ clips: string[]; audit: import('../contentManifest').GlbAuditSummary }>;
   disposeCustomModel: () => { geometries: number; materials: number; textures: number };

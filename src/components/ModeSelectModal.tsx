@@ -78,7 +78,7 @@ export const ModeSelectModal: React.FC<ModeSelectModalProps> = ({
         onClose();
       } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
         const cur = order.indexOf(focusedMode);
-        const dir = e.key === 'ArrowLeft' ? 1 : -1; // RTL visual order
+        const dir = e.key === 'ArrowLeft' ? 1 : -1;
         const next = order[(cur + dir + order.length) % order.length];
         setFocusedMode(next);
         onSelectMode(next);
@@ -97,31 +97,31 @@ export const ModeSelectModal: React.FC<ModeSelectModalProps> = ({
     subtitle: string;
     image: string;
     accentRing: string;
-    badgeBg: string;
+    badgeCls: string;
   }> = [
     {
       id: 'RACING',
       title: 'سباق الكارت',
       subtitle: 'انجراف وتيربو وقنابل',
       image: kartPoster,
-      accentRing: 'border-[#ffd54f] shadow-[0_10px_0_#081229,0_18px_36px_rgba(0,0,0,0.65)]',
-      badgeBg: 'from-[#ffbe18] to-[#f57c00]',
+      accentRing: 'border-amber-400/80 shadow-[0_0_28px_rgba(245,158,11,0.28)]',
+      badgeCls: 'from-amber-400 to-orange-500 text-slate-950',
     },
     {
       id: 'LONEWOLF',
       title: 'كلاش سكواد 4v4',
-      subtitle: '4 ضد 4 - 7 جولات',
+      subtitle: '4 ضد 4 • 7 جولات',
       image: clashPoster,
-      accentRing: 'border-[#ff6b6b] shadow-[0_10px_0_#081229,0_18px_36px_rgba(0,0,0,0.65)]',
-      badgeBg: 'from-[#ff5252] to-[#b71c1c]',
+      accentRing: 'border-rose-400/80 shadow-[0_0_28px_rgba(244,63,94,0.28)]',
+      badgeCls: 'from-rose-500 to-red-600 text-white',
     },
     {
       id: 'HEADBALL',
       title: 'سوبر سوكر',
       subtitle: 'كرة رأس وقدرات خارقة',
       image: soccerPoster,
-      accentRing: 'border-[#38bdf8] shadow-[0_10px_0_#081229,0_18px_36px_rgba(0,0,0,0.65)]',
-      badgeBg: 'from-[#38bdf8] to-[#0d47a1]',
+      accentRing: 'border-sky-400/80 shadow-[0_0_28px_rgba(56,189,248,0.28)]',
+      badgeCls: 'from-sky-400 to-blue-600 text-slate-950',
     },
   ];
 
@@ -135,20 +135,29 @@ export const ModeSelectModal: React.FC<ModeSelectModalProps> = ({
     <div
       data-gp-scope="mode_select"
       dir="rtl"
-      className="fixed inset-0 z-50 flex flex-col justify-between overflow-y-auto arena-scroll bg-gradient-to-b from-[#081533]/96 via-[#0a1d42]/95 to-[#061128]/97 px-3 py-2 sm:px-8 sm:py-3"
+      className="fixed inset-0 z-50 flex flex-col justify-between overflow-y-auto arena-scroll bg-[#040914]/92 backdrop-blur-xl px-3 py-2.5 sm:px-8 sm:py-4"
+      style={{
+        paddingTop: 'max(0.5rem, env(safe-area-inset-top, 0px))',
+        paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom, 0px))',
+      }}
     >
-      {/* Top Bar: Title & Clear Back */}
-      <div className="relative flex items-center justify-center pt-0.5 pb-1.5 sm:pb-2 shrink-0">
-        <h2 className="sg-title font-display text-2xl sm:text-4xl font-black text-[#ffe047] tracking-tight">
-          اختر وضع اللعب:
-        </h2>
+      {/* Top Dark Glass Header */}
+      <div className="relative flex items-center justify-between gap-2 pb-2 shrink-0 border-b border-white/10">
+        <div className="flex items-center gap-2.5">
+          <h2 className="font-display text-lg sm:text-2xl font-extrabold text-white tracking-tight">
+            اختيار الطور
+          </h2>
+          <span className="hidden sm:inline rounded-md border border-white/12 bg-white/6 px-2 py-0.5 text-[11px] font-bold text-slate-300">
+            3D Arena
+          </span>
+        </div>
         <button
           type="button"
           onClick={onClose}
-          className="absolute left-0 top-1 flex items-center gap-1.5 rounded-2xl border-[3px] border-[#081229] bg-[#132c63] px-3 py-1.5 text-xs sm:text-sm font-black text-white shadow-[0_4px_0_#081229] hover:bg-[#1b3c82] active:translate-y-0.5 cursor-pointer"
+          className="lg-glass-btn flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs sm:text-sm font-bold text-slate-100 hover:text-amber-300 cursor-pointer"
         >
           {showEscBadge && (
-            <span className="hidden sm:inline rounded bg-[#081229] px-1.5 py-0.5 text-[10px] font-black text-[#80e5ff]">
+            <span className="hidden sm:inline rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-bold text-sky-300">
               ESC
             </span>
           )}
@@ -157,13 +166,11 @@ export const ModeSelectModal: React.FC<ModeSelectModalProps> = ({
         </button>
       </div>
 
-      {/* Main Content */}
-      <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center gap-3 sm:gap-4 py-1">
-        {/* 3 Large Poster Cards */}
-        <div className="grid w-full grid-cols-3 gap-2 sm:gap-5 items-end">
+      {/* Main Selection Grid */}
+      <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center gap-3 sm:gap-4 py-2">
+        <div className="grid w-full grid-cols-3 gap-2.5 sm:gap-5 items-stretch">
           {posters.map((p) => {
             const isSelected = focusedMode === p.id;
-            const isCenter = p.id === 'LONEWOLF';
             return (
               <div
                 key={p.id}
@@ -177,33 +184,30 @@ export const ModeSelectModal: React.FC<ModeSelectModalProps> = ({
                     handlePick(p.id);
                   }
                 }}
-                className={`group relative flex flex-col overflow-hidden rounded-2xl sm:rounded-3xl border-[3.5px] bg-[#0e214d] transition-transform cursor-pointer select-none ${
+                className={`group relative flex flex-col overflow-hidden rounded-2xl border bg-[#070f20] transition-all cursor-pointer select-none aspect-[3/3.35] sm:aspect-[3/2.95] ${
                   isSelected
-                    ? `${p.accentRing} scale-[1.03] z-10`
-                    : 'border-[#081229] shadow-[0_7px_0_#081229] hover:scale-[1.01] opacity-95'
-                } ${isCenter ? 'aspect-[3/3.35] sm:aspect-[3/3.12]' : 'aspect-[3/3.55] sm:aspect-[3/3.22]'}`}
+                    ? `${p.accentRing} scale-[1.02] z-10`
+                    : 'border-white/12 hover:border-white/28 opacity-88 hover:opacity-100'
+                }`}
               >
                 <img
                   src={p.image}
                   alt={p.title}
                   className="absolute inset-0 h-full w-full object-cover object-center transition-transform duration-300 group-hover:scale-105"
                 />
-                {/* Crisp Bottom Gradient Scrim */}
-                <div className="absolute inset-x-0 bottom-0 h-[52%] bg-gradient-to-t from-[#050d21] via-[#050d21]/82 to-transparent pointer-events-none" />
+                <div className="absolute inset-x-0 bottom-0 h-[58%] bg-gradient-to-t from-[#040914] via-[#040914]/84 to-transparent pointer-events-none" />
 
-                {/* Selected Check */}
                 {isSelected && (
-                  <span className="absolute right-2 top-2 flex h-6 w-6 sm:h-7 sm:w-7 items-center justify-center rounded-full border-2 border-[#081229] bg-[#26c94f] text-white shadow">
-                    <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[3.5]" />
+                  <span className="absolute right-2.5 top-2.5 flex h-6 w-6 items-center justify-center rounded-full border border-emerald-200/70 bg-emerald-500 text-white shadow-lg">
+                    <Check className="w-3.5 h-3.5 stroke-[3]" />
                   </span>
                 )}
 
-                {/* Text & Inline Quick-Start Footer */}
-                <div className="relative mt-auto flex flex-col items-center gap-1 p-2 sm:p-3.5 text-center z-10">
-                  <span className="sg-title font-display text-sm sm:text-2xl font-black text-white leading-tight">
+                <div className="relative mt-auto flex flex-col items-center gap-1 p-2.5 sm:p-4 text-center z-10">
+                  <span className="font-display text-sm sm:text-xl font-extrabold text-white leading-tight drop-shadow">
                     {p.title}
                   </span>
-                  <span className="text-[9px] sm:text-xs font-extrabold text-[#dbeafe] leading-tight">
+                  <span className="text-[10px] sm:text-xs font-semibold text-slate-300 leading-tight">
                     {p.subtitle}
                   </span>
                   <button
@@ -214,10 +218,10 @@ export const ModeSelectModal: React.FC<ModeSelectModalProps> = ({
                       handlePick(p.id);
                       onLaunchPrimary(p.id);
                     }}
-                    className={`mt-1 flex w-full max-w-[168px] items-center justify-center gap-1 rounded-xl border-2 border-[#081229] bg-gradient-to-b ${p.badgeBg} py-1 sm:py-1.5 text-[11px] sm:text-sm font-black text-white shadow-[0_3px_0_#081229] hover:brightness-110 active:translate-y-0.5 cursor-pointer`}
+                    className={`mt-1.5 flex w-full max-w-[160px] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-b ${p.badgeCls} py-1.5 text-[11px] sm:text-sm font-extrabold shadow-md hover:brightness-110 active:translate-y-px cursor-pointer`}
                   >
                     <Play className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-current" />
-                    <span>ابدأ</span>
+                    <span>دخول</span>
                   </button>
                 </div>
               </div>
@@ -225,22 +229,24 @@ export const ModeSelectModal: React.FC<ModeSelectModalProps> = ({
           })}
         </div>
 
-        {/* Compact Mode & Arena Strip (always visible below the 3 posters to cut extra clicks) */}
-        <div className="flex flex-wrap items-center justify-center gap-2 rounded-2xl border-[3px] border-[#081229] bg-[#0b1f4d]/95 px-3 py-1.5 shadow-[0_5px_0_#081229] w-full max-w-4xl">
-          <div className="flex flex-wrap items-center justify-center gap-1">
+        {/* Sleek Glass Match & Arena Bar */}
+        <div className="lg-glass flex flex-wrap items-center justify-center gap-2 rounded-2xl px-3 py-2 w-full max-w-4xl">
+          <div className="flex flex-wrap items-center justify-center gap-1.5">
             {(
               [
-                ['solo', 'ضد الذكاء', Bot, 'bg-[#ffd54f] text-[#221400]'],
-                ['local2p', connectedPadCount >= 2 ? `لاعبان (${connectedPadCount} يد)` : 'لاعبان', Users, 'bg-[#4ade80] text-[#052411]'],
-                ['online', 'أونلاين', Globe, 'bg-[#38bdf8] text-[#061c2e]'],
+                ['solo', 'ضد الذكاء', Bot],
+                ['local2p', connectedPadCount >= 2 ? `لاعبان (${connectedPadCount} يد)` : 'لاعبان', Users],
+                ['online', 'أونلاين', Globe],
               ] as const
-            ).map(([key, label, Icon, activeCls]) => (
+            ).map(([key, label, Icon]) => (
               <button
                 key={key}
                 type="button"
                 onClick={() => onChangeSoccerMatchType(key)}
-                className={`flex items-center gap-1 rounded-xl border border-[#081229] px-2.5 py-1 text-[11px] font-black transition cursor-pointer ${
-                  soccerMatchType === key ? activeCls : 'bg-[#122c66] text-white/85 hover:bg-[#193b85]'
+                className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
+                  soccerMatchType === key
+                    ? 'border-amber-300/60 bg-amber-400/20 text-amber-200'
+                    : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
@@ -248,9 +254,9 @@ export const ModeSelectModal: React.FC<ModeSelectModalProps> = ({
               </button>
             ))}
           </div>
-          <div className="hidden sm:block h-5 w-0.5 bg-white/20" />
+          <div className="hidden sm:block h-4 w-px bg-white/15" />
           <div className="flex flex-wrap items-center justify-center gap-1">
-            <span className="text-[11px] font-black text-[#80e5ff] px-1">الملعب:</span>
+            <span className="text-[11px] font-bold text-slate-400 px-1">الملعب</span>
             {(
               [
                 ['classic', 'نهاري', Sun],
@@ -263,10 +269,10 @@ export const ModeSelectModal: React.FC<ModeSelectModalProps> = ({
                 key={key}
                 type="button"
                 onClick={() => onChangeSoccerArena(key)}
-                className={`flex items-center gap-1 rounded-xl border border-[#081229] px-2.5 py-1 text-[11px] font-black transition cursor-pointer ${
+                className={`flex items-center gap-1 rounded-xl border px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
                   soccerArena === key
-                    ? 'bg-[#ffd54f] text-[#221400]'
-                    : 'bg-[#122c66] text-white/85 hover:bg-[#193b85]'
+                    ? 'border-sky-300/60 bg-sky-400/20 text-sky-200'
+                    : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
                 }`}
               >
                 <Icon className="w-3 h-3" />
@@ -276,81 +282,56 @@ export const ModeSelectModal: React.FC<ModeSelectModalProps> = ({
           </div>
         </div>
 
-        {/* Bottom Row: 4 Functional Secondary Mode Cards */}
-        <div className="grid w-full max-w-4xl grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3.5">
-          <button
-            type="button"
-            onClick={onLaunchBrawl}
-            className="group relative h-20 sm:h-24 overflow-hidden rounded-2xl border-[3px] border-[#081229] bg-[#1c2b4a] shadow-[0_5px_0_#081229] hover:brightness-110 active:translate-y-0.5 transition cursor-pointer"
-          >
-            <img
-              src={brawlCard}
-              alt="عراك الأبطال"
-              className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-            />
-            <div className="absolute inset-x-0 bottom-0 h-[55%] bg-gradient-to-t from-[#081229] to-transparent" />
-            <span className="sg-title absolute inset-x-1 bottom-1.5 font-display text-xs sm:text-sm font-black text-white">
-              عراك الأبطال
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onLaunchTraining}
-            className="group relative h-20 sm:h-24 overflow-hidden rounded-2xl border-[3px] border-[#081229] bg-[#1c2b4a] shadow-[0_5px_0_#081229] hover:brightness-110 active:translate-y-0.5 transition cursor-pointer"
-          >
-            <img
-              src={trainingCard}
-              alt="وضع التدريب"
-              className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-            />
-            <div className="absolute inset-x-0 bottom-0 h-[55%] bg-gradient-to-t from-[#081229] to-transparent" />
-            <span className="sg-title absolute inset-x-1 bottom-1.5 font-display text-xs sm:text-sm font-black text-white">
-              وضع التدريب
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onLaunchBots}
-            className="group relative h-20 sm:h-24 overflow-hidden rounded-2xl border-[3px] border-[#081229] bg-[#1c2b4a] shadow-[0_5px_0_#081229] hover:brightness-110 active:translate-y-0.5 transition cursor-pointer"
-          >
-            <img
-              src={botsCard}
-              alt="مباراة روبوتات"
-              className="absolute inset-0 h-full w-full object-cover scale-[1.12] transition-transform duration-300 group-hover:scale-[1.18]"
-            />
-            <div className="absolute inset-x-0 bottom-0 h-[55%] bg-gradient-to-t from-[#081229] to-transparent" />
-            <span className="sg-title absolute inset-x-1 bottom-1.5 font-display text-xs sm:text-sm font-black text-white">
-              مباراة روبوتات
-            </span>
-          </button>
+        {/* Secondary Modes Row */}
+        <div className="grid w-full max-w-4xl grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
+          {[
+            { label: 'عراك الأبطال', img: brawlCard, onClick: onLaunchBrawl },
+            { label: 'وضع التدريب', img: trainingCard, onClick: onLaunchTraining },
+            { label: 'مباراة روبوتات', img: botsCard, onClick: onLaunchBots },
+          ].map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              onClick={item.onClick}
+              className="group relative h-20 sm:h-24 overflow-hidden rounded-2xl border border-white/12 bg-[#0b1326] hover:border-amber-300/50 transition cursor-pointer"
+            >
+              <img
+                src={item.img}
+                alt={item.label}
+                className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-105 opacity-85"
+              />
+              <div className="absolute inset-x-0 bottom-0 h-[62%] bg-gradient-to-t from-[#040914] to-transparent" />
+              <span className="absolute inset-x-2 bottom-2 font-display text-xs sm:text-sm font-bold text-white drop-shadow">
+                {item.label}
+              </span>
+            </button>
+          ))}
 
           <button
             type="button"
             onClick={onOpenCustom}
-            className="group relative h-20 sm:h-24 overflow-hidden rounded-2xl border-[3px] border-[#081229] bg-gradient-to-br from-[#1d4e68] via-[#17365a] to-[#0f223d] shadow-[0_5px_0_#081229] hover:brightness-110 active:translate-y-0.5 transition cursor-pointer flex flex-col items-center justify-center gap-1"
+            className="lg-glass-btn group relative h-20 sm:h-24 overflow-hidden rounded-2xl flex flex-col items-center justify-center gap-1.5 hover:border-sky-300/50 cursor-pointer"
           >
-            <div className="flex items-center gap-2 text-[#ffd54f]">
-              <Wrench className="w-6 h-6 sm:w-7 sm:h-7 text-[#94e2ff] -rotate-12" />
-              <Trophy className="w-6 h-6 sm:w-7 sm:h-7 text-[#ffd54f]" />
+            <div className="flex items-center gap-2 text-amber-300">
+              <Wrench className="w-5 h-5 text-sky-300 -rotate-12" />
+              <Trophy className="w-5 h-5 text-amber-300" />
             </div>
-            <span className="sg-title font-display text-xs sm:text-sm font-black text-white">
+            <span className="font-display text-xs sm:text-sm font-bold text-white">
               مباراة مخصصة
             </span>
           </button>
         </div>
       </div>
 
-      {/* Bottom Primary Launch Button */}
+      {/* Primary Action CTA */}
       <div className="flex items-center justify-center pt-2 shrink-0">
         <button
           type="button"
           onClick={() => onLaunchPrimary(focusedMode)}
-          className="sg-btn-yellow flex items-center justify-center gap-2.5 rounded-2xl px-10 py-2.5 sm:px-14 sm:py-3 font-display text-lg sm:text-2xl font-black hover:brightness-105 cursor-pointer"
+          className="lg-cta-primary flex items-center justify-center gap-2.5 rounded-2xl px-12 py-2.5 sm:px-16 sm:py-3 font-display text-base sm:text-xl font-extrabold cursor-pointer"
         >
-          <Play className="w-5 h-5 sm:w-6 sm:h-6 fill-[#1f0e00]" />
-          <span>العب الآن!</span>
+          <Play className="w-5 h-5 fill-current" />
+          <span>العب الآن</span>
         </button>
       </div>
     </div>

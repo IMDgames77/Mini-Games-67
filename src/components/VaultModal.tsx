@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeftRight, Check, ChevronLeft, Music } from 'lucide-react';
+import { ArrowLeftRight, Check, ChevronLeft, Circle, Music, Square, Triangle } from 'lucide-react';
 import {
   KARTS,
   RARITY,
@@ -11,6 +11,13 @@ import {
   type ShopCategory,
 } from '../game/rules';
 import { getCachedThumbnail, prefetchCategoryThumbnails } from '../game/thumbnails';
+import {
+  getCatalogOverride,
+  isItemHiddenByOverride,
+  resolveItemDisplayName,
+  resolveItemEffectivePricing,
+  subscribeCatalogOverrides,
+} from '../game/catalogOverrides';
 import { CoinIcon, CosmeticCardArt, GemIcon } from './GameIcons';
 
 export interface ShowcaseControlDelta {
@@ -35,22 +42,60 @@ interface VaultModalProps {
   onClose: () => void;
 }
 
-const RARITY_FILTERS: Array<{ id: 'all' | RarityId; label: string; bg: string }> = [
-  { id: 'all', label: 'الكل', bg: 'bg-[#e2e8f0] text-[#081229]' },
-  { id: 'common', label: 'شائع', bg: 'bg-[#10b981] text-white' },
-  { id: 'rare', label: 'نادر', bg: 'bg-[#2196f3] text-white' },
-  { id: 'epic', label: 'ملحمي', bg: 'bg-[#9c27b0] text-white' },
-  { id: 'legend', label: 'أسطوري', bg: 'bg-[#ffb300] text-[#1f1300]' },
-  { id: 'mythic', label: 'خرافي', bg: 'bg-[#00bcd4] text-white' },
+const RARITY_FILTERS: Array<{ id: 'all' | RarityId; label: string; activeCls: string; idleCls: string }> = [
+  {
+    id: 'all',
+    label: 'الكل',
+    activeCls: 'bg-white/20 text-white border-white/55',
+    idleCls: 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10',
+  },
+  {
+    id: 'common',
+    label: 'شائع',
+    activeCls: 'bg-emerald-500/25 text-emerald-200 border-emerald-400/65',
+    idleCls: 'bg-white/5 text-emerald-300/80 border-white/10 hover:bg-emerald-500/12',
+  },
+  {
+    id: 'rare',
+    label: 'نادر',
+    activeCls: 'bg-sky-500/25 text-sky-200 border-sky-400/65',
+    idleCls: 'bg-white/5 text-sky-300/80 border-white/10 hover:bg-sky-500/12',
+  },
+  {
+    id: 'epic',
+    label: 'ملحمي',
+    activeCls: 'bg-purple-500/25 text-purple-200 border-purple-400/65',
+    idleCls: 'bg-white/5 text-purple-300/80 border-white/10 hover:bg-purple-500/12',
+  },
+  {
+    id: 'legend',
+    label: 'أسطوري',
+    activeCls: 'bg-amber-500/25 text-amber-200 border-amber-400/70',
+    idleCls: 'bg-white/5 text-amber-300/80 border-white/10 hover:bg-amber-500/12',
+  },
+  {
+    id: 'mythic',
+    label: 'خرافي',
+    activeCls: 'bg-cyan-400/25 text-cyan-100 border-cyan-300/70',
+    idleCls: 'bg-white/5 text-cyan-200/80 border-white/10 hover:bg-cyan-400/12',
+  },
 ];
 
+const RARITY_BADGE_CLS: Record<RarityId, string> = {
+  common: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40',
+  rare: 'bg-sky-500/20 text-sky-300 border-sky-400/40',
+  epic: 'bg-purple-500/20 text-purple-300 border-purple-400/40',
+  legend: 'bg-amber-500/20 text-amber-300 border-amber-400/45',
+  mythic: 'bg-cyan-400/20 text-cyan-200 border-cyan-300/45',
+};
+
 const CAT_ICONS: Record<ShopCategory, number> = {
-  sk: 0xff5252,
-  hat: 0xffc400,
-  em: 0xf43f5e,
-  tr: 0x44ddff,
-  kt: 0xff3d00,
-  wp: 0x00e5ff,
+  sk: 0x38bdf8,
+  hat: 0xfbbf24,
+  em: 0xf472b6,
+  tr: 0x22d3ee,
+  kt: 0xfb923c,
+  wp: 0xa78bfa,
 };
 
 export const VaultModal: React.FC<VaultModalProps> = ({
@@ -69,12 +114,15 @@ export const VaultModal: React.FC<VaultModalProps> = ({
   const [rarityFilter, setRarityFilter] = useState<'all' | RarityId>('all');
   const [focusedIdx, setFocusedIdx] = useState<number>(save[activeCat] ?? 0);
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
+  const [overrideTick, setOverrideTick] = useState(0);
   const dragRef = useRef<{ active: boolean; button: number; lastX: number; lastY: number }>({
     active: false,
     button: 0,
     lastX: 0,
     lastY: 0,
   });
+
+  useEffect(() => subscribeCatalogOverrides(() => setOverrideTick((v) => v + 1)), []);
 
   useEffect(() => {
     setFocusedIdx(save[activeCat] ?? 0);
@@ -106,23 +154,38 @@ export const VaultModal: React.FC<VaultModalProps> = ({
 
   if (!open) return null;
 
+  void overrideTick;
   const activeTab = SHOP_TABS.find((t) => t.cat === activeCat) || SHOP_TABS[0];
   const focusedItem = activeTab.items[focusedIdx] ?? activeTab.items[0];
+  const focusedOv = getCatalogOverride(activeTab.cat, focusedIdx);
+  const focusedName = resolveItemDisplayName(activeTab.cat, focusedIdx, focusedItem.n);
   const focusedKey = `${activeTab.cat}${focusedIdx}`;
   const focusedOwned = save.own.includes(focusedKey);
   const focusedEquipped = save[activeTab.cat] === focusedIdx;
-  const focusedRarity = RARITY[focusedItem.r];
-  const focusedUsesGems = Boolean(focusedItem.gemPrice && focusedItem.gemPrice > 0);
-  const focusedCanAfford = focusedUsesGems
-    ? save.gems >= (focusedItem.gemPrice || 0)
-    : save.coins >= focusedItem.p;
+  const focusedRarityId: RarityId = focusedOv?.rarity ?? focusedItem.r;
+  const focusedRarity = RARITY[focusedRarityId];
+  const focusedPricing = resolveItemEffectivePricing(
+    activeTab.cat,
+    focusedIdx,
+    focusedItem.p,
+    focusedItem.gemPrice
+  );
+  const focusedUsesGems = focusedPricing.currency === 'gems';
+  const focusedCanAfford =
+    focusedPricing.currency === 'free'
+      ? true
+      : focusedUsesGems
+        ? save.gems >= focusedPricing.price
+        : save.coins >= focusedPricing.price;
 
   const visibleEntries = activeTab.items
     .map((item, idx) => ({ item, idx }))
     .filter(({ item, idx }) => {
+      if (isItemHiddenByOverride(activeTab.cat, idx)) return false;
       const owned = save.own.includes(`${activeTab.cat}${idx}`);
       if (!isShopMode && !owned) return false;
-      if (rarityFilter !== 'all' && item.r !== rarityFilter) return false;
+      const effRarity = getCatalogOverride(activeTab.cat, idx)?.rarity ?? item.r;
+      if (rarityFilter !== 'all' && effRarity !== rarityFilter) return false;
       return true;
     });
 
@@ -140,34 +203,38 @@ export const VaultModal: React.FC<VaultModalProps> = ({
       dir="ltr"
       data-gp-scope={isShopMode ? 'shop' : 'closet'}
       className="fixed inset-0 z-40 flex flex-col pointer-events-none select-none"
+      style={{
+        paddingTop: 'max(0px, env(safe-area-inset-top, 0px))',
+        paddingBottom: 'max(0px, env(safe-area-inset-bottom, 0px))',
+        paddingRight: 'max(0px, env(safe-area-inset-right, 0px))',
+        paddingLeft: 'max(0px, env(safe-area-inset-left, 0px))',
+      }}
     >
-      {/* Top Stumble-Style Customize / Shop Bar */}
-      <header className="pointer-events-auto flex items-center justify-between gap-2 border-b-[4px] border-[#081229] bg-[#0e327d] px-3 py-2 sm:px-5 sm:py-2.5 shadow-[0_4px_0_#081229]">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="رجوع"
-            className="sg-btn-red flex h-10 w-13 sm:h-11 sm:w-14 items-center justify-center rounded-xl cursor-pointer"
-          >
-            <ChevronLeft className="w-7 h-7 stroke-[3]" />
-          </button>
-        </div>
+      {/* Top Dark Liquid Glass Bar */}
+      <header className="lg-glass-strong pointer-events-auto flex items-center justify-between gap-2 border-b border-white/12 px-3 py-2 sm:px-5 sm:py-2.5">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="رجوع"
+          className="lg-glass-btn flex h-9 w-11 sm:h-10 sm:w-12 items-center justify-center rounded-xl text-white hover:text-amber-300 cursor-pointer"
+        >
+          <ChevronLeft className="w-5 h-5 stroke-[2.5]" />
+        </button>
 
-        <h2 className="sg-title font-display text-lg sm:text-3xl font-black tracking-wide text-white whitespace-nowrap">
-          {isShopMode ? 'المتجر والتخصيص' : 'الخزنة الملكية'}
+        <h2 className="font-display text-base sm:text-xl font-extrabold tracking-tight text-white whitespace-nowrap">
+          {isShopMode ? 'المتجر والتخصيص' : 'الخزنة'}
         </h2>
 
         <div dir="rtl" className="flex items-center gap-1.5 sm:gap-2">
-          <div className="flex items-center gap-1.5 rounded-xl border-[2.5px] border-[#081229] bg-[#09193d] px-2.5 py-1 shadow-[0_3px_0_#081229]">
+          <div className="lg-glass flex items-center gap-1.5 rounded-lg px-2.5 py-1">
             <CoinIcon className="w-4 h-4 shrink-0" />
-            <span className="text-xs sm:text-sm font-black tabular-nums text-[#ffe082]">
+            <span className="text-xs sm:text-sm font-bold tabular-nums text-amber-300">
               {save.coins.toLocaleString('en-US')}
             </span>
           </div>
-          <div className="flex items-center gap-1.5 rounded-xl border-[2.5px] border-[#081229] bg-[#09193d] px-2.5 py-1 shadow-[0_3px_0_#081229]">
+          <div className="lg-glass flex items-center gap-1.5 rounded-lg px-2.5 py-1">
             <GemIcon className="w-4 h-4 shrink-0" />
-            <span className="text-xs sm:text-sm font-black tabular-nums text-[#f8bbd0]">
+            <span className="text-xs sm:text-sm font-bold tabular-nums text-fuchsia-300">
               {save.gems.toLocaleString('en-US')}
             </span>
           </div>
@@ -176,15 +243,15 @@ export const VaultModal: React.FC<VaultModalProps> = ({
             onClick={onConvertGem}
             disabled={save.gems < 1}
             title="تحويل 1 جوهرة إلى 25 عملة"
-            className={`hidden sm:flex items-center gap-1 rounded-xl border-[2.5px] border-[#081229] px-2.5 py-1 text-[11px] font-black shadow-[0_3px_0_#081229] cursor-pointer transition-transform active:translate-y-0.5 ${
+            className={`hidden sm:flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold cursor-pointer transition-colors ${
               save.gems >= 1
-                ? 'bg-[#4c1d95] text-white hover:bg-[#5b21b6]'
-                : 'bg-[#1e293b] text-white/40 cursor-not-allowed'
+                ? 'border-fuchsia-400/40 bg-fuchsia-500/20 text-fuchsia-100 hover:bg-fuchsia-500/30'
+                : 'border-white/10 bg-white/5 text-white/35 cursor-not-allowed'
             }`}
           >
             <GemIcon className="w-3.5 h-3.5" />
             <span>1</span>
-            <ArrowLeftRight className="w-3 h-3 text-[#ffd54f]" />
+            <ArrowLeftRight className="w-3 h-3 text-amber-300" />
             <CoinIcon className="w-3.5 h-3.5" />
             <span>25</span>
           </button>
@@ -193,8 +260,8 @@ export const VaultModal: React.FC<VaultModalProps> = ({
 
       {/* Main Body: Left Rail + Center Open 3D Stage + Right Rarity Grid */}
       <div className="flex-1 min-h-0 flex flex-col sm:flex-row overflow-hidden">
-        {/* Left Category Rail (Mobile horizontal scrollable strip, Desktop vertical scrollable rail) */}
-        <aside className="arena-scroll pointer-events-auto flex flex-row sm:flex-col items-center justify-start gap-1.5 sm:gap-2.5 overflow-x-auto sm:overflow-x-hidden sm:overflow-y-auto min-h-0 touch-pan-x sm:touch-pan-y overscroll-contain bg-[#0a2257]/92 sm:bg-transparent border-b-[3px] sm:border-b-0 border-[#081229] px-2 py-1.5 sm:py-4 sm:px-3 shrink-0">
+        {/* Left Category Rail */}
+        <aside className="arena-scroll pointer-events-auto flex flex-row sm:flex-col items-center justify-start gap-1.5 sm:gap-2 overflow-x-auto sm:overflow-x-hidden sm:overflow-y-auto min-h-0 touch-pan-x sm:touch-pan-y overscroll-contain bg-[#060b16]/78 sm:bg-[#060b16]/52 backdrop-blur-md border-b sm:border-b-0 sm:border-r border-white/10 px-2 py-1.5 sm:py-3 sm:px-2.5 shrink-0">
           {SHOP_TABS.map((tab) => {
             const active = tab.cat === activeCat;
             const eqIdx = save[tab.cat] ?? 0;
@@ -204,42 +271,36 @@ export const VaultModal: React.FC<VaultModalProps> = ({
                 key={tab.cat}
                 type="button"
                 onClick={() => onChangeCat(tab.cat)}
-                className={`relative shrink-0 flex flex-col items-center justify-center gap-0.5 sm:gap-1 rounded-2xl border-[2.5px] sm:border-[3px] px-2.5 py-1 min-w-[66px] sm:px-2.5 sm:w-[88px] sm:py-2 transition-all cursor-pointer ${
+                className={`relative shrink-0 flex flex-col items-center justify-center gap-0.5 sm:gap-1 rounded-xl border px-2 py-1 min-w-[60px] sm:w-[76px] sm:py-2 transition-all cursor-pointer ${
                   active
-                    ? 'border-white bg-gradient-to-b from-[#4dd0ff] via-[#1e88e5] to-[#0f4eb5] ring-2 ring-[#081229] shadow-[0_0_16px_rgba(77,208,255,0.5),0_3px_0_#081229] sm:scale-[1.04]'
-                    : 'border-[#081229] bg-[#0b1d47]/95 hover:bg-[#14306e] shadow-[0_2px_0_#081229]'
+                    ? 'border-amber-300/65 bg-amber-400/18 text-amber-200 shadow-[0_0_16px_rgba(251,191,36,0.18)]'
+                    : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white'
                 }`}
               >
                 {eqThumb ? (
                   <img
                     src={eqThumb}
                     alt={tab.label}
-                    className="w-6 h-6 sm:w-10 sm:h-10 object-contain drop-shadow"
+                    className="w-6 h-6 sm:w-9 sm:h-9 object-contain drop-shadow"
                   />
                 ) : (
                   <CosmeticCardArt
                     cat={tab.cat}
                     colorHex={CAT_ICONS[tab.cat]}
-                    className="w-6 h-6 sm:w-9 sm:h-9"
+                    className="w-6 h-6 sm:w-8 sm:h-8"
                   />
                 )}
-                <span className="font-display text-[10px] sm:text-[11px] font-black text-white leading-none truncate max-w-full">
+                <span className="text-[10px] font-bold leading-none truncate max-w-full">
                   {tab.label}
                 </span>
-                {active && (
-                  <span
-                    aria-hidden="true"
-                    className="hidden sm:block absolute -right-3 top-1/2 -translate-y-1/2 w-0 h-0 border-y-[8px] border-y-transparent border-l-[10px] border-l-white drop-shadow"
-                  />
-                )}
               </button>
             );
           })}
         </aside>
 
         {/* Center Open 3D Showcase Pedestal Window */}
-        <section className="relative flex-1 min-h-[145px] sm:min-h-[190px] flex flex-col justify-end items-center pb-2 sm:pb-6 pointer-events-none">
-          {/* Full 3D Orbit / Tilt / Pan / Zoom Hitbox over Open Showcase */}
+        <section className="relative flex-1 min-h-[140px] sm:min-h-[190px] flex flex-col justify-end items-center pb-2 sm:pb-5 pointer-events-none">
+          {/* Full 3D Orbit / Tilt / Pan / Zoom Hitbox */}
           <div
             className="pointer-events-auto absolute inset-0 cursor-grab active:cursor-grabbing"
             onContextMenu={(e) => e.preventDefault()}
@@ -269,38 +330,37 @@ export const VaultModal: React.FC<VaultModalProps> = ({
             }}
           />
 
-          {/* Hero Pedestal Nameplate + Rarity Ribbon + Equip/Buy CTA */}
+          {/* Hero Pedestal Glass Nameplate + Rarity Tag + Equip/Buy CTA */}
           <div
             dir="rtl"
-            className="pointer-events-auto relative z-10 flex flex-col items-center gap-1.5 px-3"
+            className="lg-glass-strong pointer-events-auto relative z-10 flex flex-col items-center gap-2 rounded-2xl px-4 py-2.5 mx-3"
           >
-            <div className="flex items-center gap-2 -rotate-1 rounded-lg border-[3px] border-[#081229] bg-white px-4 py-0.5 shadow-[0_4px_0_#081229]">
-              <span className="font-display text-sm sm:text-xl font-black text-[#081229]">
-                {focusedItem.n}
+            <div className="flex items-center gap-2">
+              <span className="font-display text-sm sm:text-lg font-extrabold text-white">
+                {focusedName}
+              </span>
+              <span
+                className={`rounded-md border px-2 py-0.5 text-[10px] font-bold ${RARITY_BADGE_CLS[focusedRarityId]}`}
+              >
+                {focusedRarity.label}
               </span>
               {focusedEquipped && (
-                <span className="flex h-6 w-6 items-center justify-center rounded-md border-2 border-[#081229] bg-[#26c94f] text-white shadow">
-                  <Check className="w-4 h-4 stroke-[3.5]" />
+                <span className="flex h-5 w-5 items-center justify-center rounded-md border border-emerald-400/50 bg-emerald-500/25 text-emerald-300">
+                  <Check className="w-3.5 h-3.5 stroke-[3]" />
                 </span>
               )}
             </div>
 
             <div className="flex items-center gap-2">
-              <span
-                className={`-rotate-1 rounded-md border-[2.5px] border-[#081229] px-3 py-0.5 text-[11px] sm:text-xs font-black shadow-[0_3px_0_#081229] ${focusedRarity.cssClass}`}
-              >
-                {focusedRarity.label}
-              </span>
-
               {focusedEquipped ? (
-                <span className="sg-btn-green rounded-xl px-4 py-1 text-xs font-black">
-                  مُختار حالياً
+                <span className="rounded-xl border border-emerald-400/40 bg-emerald-500/18 px-4 py-1 text-xs font-bold text-emerald-200">
+                  مُجهّز حالياً
                 </span>
               ) : focusedOwned ? (
                 <button
                   type="button"
                   onClick={() => onSelectItem(activeTab.cat, focusedIdx)}
-                  className="sg-btn-blue rounded-xl px-4 py-1 text-xs font-black cursor-pointer"
+                  className="lg-glass-btn rounded-xl border-sky-400/45 bg-sky-500/22 px-4 py-1.5 text-xs font-bold text-sky-100 hover:bg-sky-500/32 cursor-pointer"
                 >
                   تجهيز البطل
                 </button>
@@ -308,24 +368,24 @@ export const VaultModal: React.FC<VaultModalProps> = ({
                 <button
                   type="button"
                   onClick={() => onSelectItem(activeTab.cat, focusedIdx)}
-                  className={`flex items-center gap-1.5 rounded-xl px-4 py-1 text-xs font-black cursor-pointer ${
+                  className={`flex items-center gap-1.5 rounded-xl px-4 py-1.5 text-xs font-extrabold cursor-pointer ${
                     focusedCanAfford
-                      ? focusedUsesGems
-                        ? 'sg-btn-purple'
-                        : 'sg-btn-yellow'
-                      : 'border-[2.5px] border-[#081229] bg-[#1e293b] text-white/60'
+                      ? 'lg-cta-primary'
+                      : 'border border-white/12 bg-white/8 text-white/50'
                   }`}
                 >
                   <span>شراء</span>
-                  {focusedUsesGems ? (
+                  {focusedPricing.currency === 'free' ? (
+                    <span>مجاني</span>
+                  ) : focusedUsesGems ? (
                     <>
                       <GemIcon className="w-3.5 h-3.5" />
-                      <span className="tabular-nums">{focusedItem.gemPrice}</span>
+                      <span className="tabular-nums">{focusedPricing.price}</span>
                     </>
                   ) : (
                     <>
                       <CoinIcon className="w-3.5 h-3.5" />
-                      <span className="tabular-nums">{focusedItem.p}</span>
+                      <span className="tabular-nums">{focusedPricing.price}</span>
                     </>
                   )}
                 </button>
@@ -333,28 +393,29 @@ export const VaultModal: React.FC<VaultModalProps> = ({
             </div>
 
             {activeTab.cat === 'sk' && focusedItem.tp === 'guard' && (
-              <div className="flex items-center gap-1.5 rounded-xl border-[2px] border-[#081229] bg-[#09193d]/95 px-2.5 py-1 text-[10px] font-black text-white shadow-md">
-                <span className="text-[#f472b6]">رمز القناع:</span>
+              <div className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-2.5 py-1 text-[10px] font-bold text-slate-200">
+                <span className="text-pink-300">رمز القناع:</span>
                 {(
                   [
-                    ['circle', '○ دائرة'],
-                    ['triangle', '△ مثلث'],
-                    ['square', '□ مربع'],
-                  ] as Array<[GuardMaskShape, string]>
-                ).map(([shape, label]) => {
+                    ['circle', 'دائرة', <Circle key="c" className="w-3 h-3" />],
+                    ['triangle', 'مثلث', <Triangle key="t" className="w-3 h-3" />],
+                    ['square', 'مربع', <Square key="s" className="w-3 h-3" />],
+                  ] as Array<[GuardMaskShape, string, React.ReactNode]>
+                ).map(([shape, label, icon]) => {
                   const active = guardShape === shape;
                   return (
                     <button
                       key={shape}
                       type="button"
                       onClick={() => onChangeGuardShape(shape)}
-                      className={`rounded-lg px-2 py-0.5 text-[10px] font-black cursor-pointer transition-colors ${
+                      className={`flex items-center gap-1 rounded-lg px-2 py-0.5 text-[10px] font-bold cursor-pointer transition-colors border ${
                         active
-                          ? 'bg-[#ec4899] text-white ring-1 ring-white'
-                          : 'bg-white/10 text-white/75 hover:bg-white/20'
+                          ? 'bg-pink-500/30 border-pink-400/60 text-pink-100'
+                          : 'bg-white/5 border-transparent text-slate-300 hover:bg-white/12'
                       }`}
                     >
-                      {label}
+                      {icon}
+                      <span>{label}</span>
                     </button>
                   );
                 })}
@@ -362,32 +423,32 @@ export const VaultModal: React.FC<VaultModalProps> = ({
             )}
 
             {(activeTab.cat === 'kt' || activeTab.cat === 'wp') && (
-              <div className="flex flex-wrap items-center justify-center gap-3 rounded-xl border-[2px] border-[#081229] bg-[#09193d]/95 px-3 py-1 text-[10px] font-black text-white shadow-md">
+              <div className="flex flex-wrap items-center justify-center gap-3 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-[10px] font-bold text-slate-200">
                 {activeTab.cat === 'kt' ? (
                   <>
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[#80e5ff]">السرعة</span>
-                      <div className="w-11 h-1.5 rounded-full bg-white/15 overflow-hidden">
+                      <span className="text-sky-300">السرعة</span>
+                      <div className="w-12 h-1.5 rounded-full bg-white/12 overflow-hidden">
                         <div
-                          className="h-full rounded-full bg-[#4cc9f0]"
+                          className="h-full rounded-full bg-sky-400"
                           style={{ width: `${KARTS[focusedIdx]?.statSpeed ?? 70}%` }}
                         />
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[#ffd54f]">التيربو</span>
-                      <div className="w-11 h-1.5 rounded-full bg-white/15 overflow-hidden">
+                      <span className="text-amber-300">التيربو</span>
+                      <div className="w-12 h-1.5 rounded-full bg-white/12 overflow-hidden">
                         <div
-                          className="h-full rounded-full bg-[#ff9800]"
+                          className="h-full rounded-full bg-amber-400"
                           style={{ width: `${KARTS[focusedIdx]?.statTurbo ?? 68}%` }}
                         />
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[#86efac]">التحكم</span>
-                      <div className="w-11 h-1.5 rounded-full bg-white/15 overflow-hidden">
+                      <span className="text-emerald-300">التحكم</span>
+                      <div className="w-12 h-1.5 rounded-full bg-white/12 overflow-hidden">
                         <div
-                          className="h-full rounded-full bg-[#22c55e]"
+                          className="h-full rounded-full bg-emerald-400"
                           style={{ width: `${KARTS[focusedIdx]?.statHandling ?? 74}%` }}
                         />
                       </div>
@@ -396,19 +457,19 @@ export const VaultModal: React.FC<VaultModalProps> = ({
                 ) : (
                   <>
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[#ff8a80]">الضرر</span>
-                      <div className="w-12 h-1.5 rounded-full bg-white/15 overflow-hidden">
+                      <span className="text-rose-300">الضرر</span>
+                      <div className="w-12 h-1.5 rounded-full bg-white/12 overflow-hidden">
                         <div
-                          className="h-full rounded-full bg-[#ff5252]"
+                          className="h-full rounded-full bg-rose-400"
                           style={{ width: `${WEAPON_SKINS[focusedIdx]?.statDmg ?? 68}%` }}
                         />
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[#80e5ff]">الثبات</span>
-                      <div className="w-12 h-1.5 rounded-full bg-white/15 overflow-hidden">
+                      <span className="text-emerald-300">الثبات</span>
+                      <div className="w-12 h-1.5 rounded-full bg-white/12 overflow-hidden">
                         <div
-                          className="h-full rounded-full bg-[#4ade80]"
+                          className="h-full rounded-full bg-emerald-400"
                           style={{ width: `${WEAPON_SKINS[focusedIdx]?.statStability ?? 74}%` }}
                         />
                       </div>
@@ -420,13 +481,13 @@ export const VaultModal: React.FC<VaultModalProps> = ({
           </div>
         </section>
 
-        {/* Right Panel: Rarity Filter Tabs + 3-Col Stumble Guys Item Grid */}
+        {/* Right Panel: Dark Glass Rarity Filter Tabs + 3-Col Cosmetic Grid */}
         <aside
           dir="rtl"
-          className="pointer-events-auto flex flex-col min-h-0 flex-1 sm:flex-none w-full sm:w-[46%] md:w-[48%] max-w-[560px] max-h-[50vh] sm:max-h-none border-t-[4px] sm:border-t-0 sm:border-l-[4px] border-[#081229] bg-[#0a2154]/94 overflow-hidden"
+          className="lg-glass-strong pointer-events-auto flex flex-col min-h-0 flex-1 sm:flex-none w-full sm:w-[44%] md:w-[46%] max-w-[540px] max-h-[50vh] sm:max-h-none border-t sm:border-t-0 sm:border-l border-white/12 overflow-hidden"
         >
           {/* Rarity Filter Tabs */}
-          <div className="arena-scroll shrink-0 flex items-center gap-1.5 overflow-x-auto touch-pan-x border-b-[3px] border-[#081229] bg-[#081840] px-2.5 py-2">
+          <div className="arena-scroll shrink-0 flex items-center gap-1.5 overflow-x-auto touch-pan-x border-b border-white/10 bg-[#060b16]/60 px-2.5 py-2">
             {RARITY_FILTERS.map((rf) => {
               const active = rarityFilter === rf.id;
               return (
@@ -434,10 +495,8 @@ export const VaultModal: React.FC<VaultModalProps> = ({
                   key={rf.id}
                   type="button"
                   onClick={() => setRarityFilter(rf.id)}
-                  className={`shrink-0 rounded-lg border-[2.5px] px-2.5 py-1 text-[11px] font-black whitespace-nowrap cursor-pointer transition-transform ${
-                    active
-                      ? `${rf.bg} border-white ring-2 ring-[#081229] scale-105 shadow-[0_3px_0_#081229]`
-                      : `${rf.bg} border-[#081229] opacity-75 hover:opacity-100`
+                  className={`shrink-0 rounded-lg border px-2.5 py-1 text-[11px] font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                    active ? rf.activeCls : rf.idleCls
                   }`}
                 >
                   {rf.label}
@@ -446,10 +505,10 @@ export const VaultModal: React.FC<VaultModalProps> = ({
             })}
           </div>
 
-          {/* 3-Column Cosmetic Cards Grid */}
-          <div className="arena-scroll flex-1 min-h-0 grid grid-cols-3 content-start gap-2.5 overflow-y-auto touch-pan-y overscroll-contain p-2.5 pb-10 sm:p-3.5 sm:pb-8">
+          {/* 3-Column Dark Glass Cosmetic Cards Grid */}
+          <div className="arena-scroll flex-1 min-h-0 grid grid-cols-3 content-start gap-2 overflow-y-auto touch-pan-y overscroll-contain p-2.5 pb-8 sm:p-3">
             {visibleEntries.length === 0 ? (
-              <div className="col-span-3 py-10 text-center text-xs font-extrabold text-white/70">
+              <div className="col-span-3 py-10 text-center text-xs font-bold text-slate-400">
                 لا توجد عناصر مطابقة لهذا الفلتر.
               </div>
             ) : (
@@ -458,11 +517,22 @@ export const VaultModal: React.FC<VaultModalProps> = ({
                 const owned = save.own.includes(ownKey);
                 const equipped = save[activeTab.cat] === idx;
                 const focused = focusedIdx === idx;
-                const rarity = RARITY[item.r];
-                const usesGems = Boolean(item.gemPrice && item.gemPrice > 0);
-                const canAfford = usesGems
-                  ? save.gems >= (item.gemPrice || 0)
-                  : save.coins >= item.p;
+                const itemOv = getCatalogOverride(activeTab.cat, idx);
+                const effName = resolveItemDisplayName(activeTab.cat, idx, item.n);
+                const effRarityId: RarityId = itemOv?.rarity ?? item.r;
+                const pricing = resolveItemEffectivePricing(
+                  activeTab.cat,
+                  idx,
+                  item.p,
+                  item.gemPrice
+                );
+                const usesGems = pricing.currency === 'gems';
+                const canAfford =
+                  pricing.currency === 'free'
+                    ? true
+                    : usesGems
+                      ? save.gems >= pricing.price
+                      : save.coins >= pricing.price;
                 const thumbUrl = thumbs[ownKey];
 
                 return (
@@ -476,110 +546,83 @@ export const VaultModal: React.FC<VaultModalProps> = ({
                       onPreviewItem(activeTab.cat, idx);
                     }}
                     onClick={() => handleCardActivate(idx)}
-                    className={`group relative flex flex-col items-center justify-between rounded-xl border-[3px] p-1.5 pb-2 text-center transition-transform cursor-pointer shadow-[0_4px_0_#081229] active:translate-y-0.5 ${
-                      rarity.cssClass
-                    } ${
+                    className={`lg-rarity-${effRarityId} group relative flex flex-col items-center justify-between rounded-xl p-1.5 sm:p-2 text-center transition-all cursor-pointer active:scale-[0.98] ${
                       equipped || focused
-                        ? 'border-white ring-2 ring-[#081229] scale-[1.03]'
-                        : 'border-[#081229] hover:brightness-105'
+                        ? 'ring-2 ring-amber-300/85 shadow-[0_0_16px_rgba(251,191,36,0.18)]'
+                        : 'hover:brightness-110'
                     }`}
                   >
-                    {/* Top Left/Right Check Badge if Equipped */}
                     {equipped && (
-                      <span className="absolute right-1.5 top-1.5 z-10 flex h-5 w-5 items-center justify-center rounded-md border-2 border-[#081229] bg-[#26c94f] text-white shadow">
-                        <Check className="w-3.5 h-3.5 stroke-[3.5]" />
+                      <span className="absolute right-1.5 top-1.5 z-10 flex h-5 w-5 items-center justify-center rounded-md border border-emerald-400/60 bg-emerald-500/30 text-emerald-200">
+                        <Check className="w-3 h-3 stroke-[3]" />
                       </span>
                     )}
 
-                    {/* Music Track Indicator for Original Song Emotes */}
-                    {activeTab.cat === 'em' && 'audioUrl' in item && Boolean((item as { audioUrl?: string }).audioUrl) && (
-                      <span
-                        className="absolute left-1.5 top-1.5 z-10 flex h-5 items-center gap-0.5 rounded-md border-2 border-[#081229] bg-[#facc15] px-1 text-[9px] font-black text-[#1f1300] shadow"
-                        title="بالموسيقى الأصلية"
-                      >
-                        <Music className="w-2.5 h-2.5 stroke-[3]" />
-                      </span>
-                    )}
-
-                    {/* 3D Rendered Thumbnail Portrait with studio sunburst rays */}
-                    <div className="relative flex h-16 sm:h-22 w-full items-center justify-center overflow-hidden rounded-xl">
-                      <svg
-                        viewBox="0 0 100 100"
-                        aria-hidden="true"
-                        className={`pointer-events-none absolute inset-0 m-auto h-28 w-28 ${
-                          item.r === 'legend' || item.r === 'mythic'
-                            ? 'anim-sun-spin opacity-45'
-                            : 'opacity-18'
-                        }`}
-                      >
-                        <g
-                          fill={
-                            item.r === 'mythic'
-                              ? '#e0f7fa'
-                              : item.r === 'legend'
-                                ? '#fff8e1'
-                                : '#ffffff'
-                          }
+                    {activeTab.cat === 'em' &&
+                      'audioUrl' in item &&
+                      Boolean((item as { audioUrl?: string }).audioUrl) && (
+                        <span
+                          className="absolute left-1.5 top-1.5 z-10 flex h-5 w-5 items-center justify-center rounded-md border border-amber-300/50 bg-amber-400/20 text-amber-200"
+                          title="بالموسيقى الأصلية"
                         >
-                          <polygon points="50,50 44,0 56,0" />
-                          <polygon points="50,50 85,15 93,24" />
-                          <polygon points="50,50 100,44 100,56" />
-                          <polygon points="50,50 85,85 76,93" />
-                          <polygon points="50,50 56,100 44,100" />
-                          <polygon points="50,50 15,85 7,76" />
-                          <polygon points="50,50 0,56 0,44" />
-                          <polygon points="50,50 15,15 24,7" />
-                        </g>
-                      </svg>
+                          <Music className="w-2.5 h-2.5" />
+                        </span>
+                      )}
+
+                    <div className="relative flex h-16 sm:h-20 w-full items-center justify-center overflow-hidden rounded-lg">
                       {thumbUrl ? (
                         <img
                           src={thumbUrl}
-                          alt={item.n}
-                          className="relative z-[1] h-full w-full object-contain drop-shadow-[0_4px_4px_rgba(0,0,0,0.45)] transition-transform group-hover:scale-105"
+                          alt={effName}
+                          className="relative z-[1] h-full w-full object-contain drop-shadow-[0_6px_10px_rgba(0,0,0,0.5)] transition-transform group-hover:scale-105"
                         />
                       ) : (
                         <CosmeticCardArt
                           cat={activeTab.cat}
                           colorHex={item.c}
-                          className="relative z-[1] w-12 h-12 sm:w-14 sm:h-14"
+                          className="relative z-[1] w-11 h-11 sm:w-12 sm:h-12"
                         />
                       )}
                     </div>
 
-                    {/* Crisp Stumble-style Tilted White Nameplate */}
-                    <div className="w-full -rotate-1 rounded-md border-2 border-[#081229] bg-white px-1 py-0.5 shadow-sm">
-                      <div className="truncate text-[10px] sm:text-[11px] font-black text-[#081229] leading-tight">
-                        {item.n}
-                      </div>
+                    <div className="mt-1 w-full truncate text-[10px] sm:text-[11px] font-bold text-slate-100 leading-tight">
+                      {effName}
                     </div>
 
-                    {/* Status / Price Bar */}
-                    <div className="mt-1 w-full">
+                    <div className="mt-1.5 w-full">
                       {equipped ? (
-                        <span className="block rounded-md border border-[#081229] bg-[#0b1f52] py-0.5 text-[10px] font-black text-[#74f78d]">
-                          مُختار
+                        <span className="block rounded-md border border-emerald-400/35 bg-emerald-500/20 py-0.5 text-[10px] font-bold text-emerald-300">
+                          مُجهّز
                         </span>
                       ) : owned ? (
-                        <span className="block rounded-md border border-[#081229] bg-[#0b1f52]/85 py-0.5 text-[10px] font-black text-[#80e5ff]">
+                        <span className="block rounded-md border border-sky-400/30 bg-sky-500/16 py-0.5 text-[10px] font-bold text-sky-200">
                           تجهيز
+                        </span>
+                      ) : pricing.currency === 'free' ? (
+                        <span className="block rounded-md border border-emerald-400/40 bg-emerald-500/20 py-0.5 text-[10px] font-bold text-emerald-200">
+                          مجاني
                         </span>
                       ) : usesGems ? (
                         <span
-                          className={`flex items-center justify-center gap-1 rounded-md border border-[#081229] py-0.5 text-[10px] font-black tabular-nums ${
-                            canAfford ? 'bg-[#6a1b9a] text-white' : 'bg-[#091534]/85 text-white/55'
+                          className={`flex items-center justify-center gap-1 rounded-md border py-0.5 text-[10px] font-bold tabular-nums ${
+                            canAfford
+                              ? 'border-fuchsia-400/40 bg-fuchsia-500/22 text-fuchsia-200'
+                              : 'border-white/10 bg-black/30 text-white/45'
                           }`}
                         >
                           <GemIcon className="w-3 h-3" />
-                          {item.gemPrice}
+                          {pricing.price}
                         </span>
                       ) : (
                         <span
-                          className={`flex items-center justify-center gap-1 rounded-md border border-[#081229] py-0.5 text-[10px] font-black tabular-nums ${
-                            canAfford ? 'bg-[#ffe047] text-[#1f1300]' : 'bg-[#091534]/85 text-white/55'
+                          className={`flex items-center justify-center gap-1 rounded-md border py-0.5 text-[10px] font-bold tabular-nums ${
+                            canAfford
+                              ? 'border-amber-400/45 bg-amber-500/20 text-amber-200'
+                              : 'border-white/10 bg-black/30 text-white/45'
                           }`}
                         >
                           <CoinIcon className="w-3 h-3" />
-                          {item.p}
+                          {pricing.price}
                         </span>
                       )}
                     </div>

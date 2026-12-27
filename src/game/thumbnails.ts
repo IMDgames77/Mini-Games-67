@@ -11,6 +11,9 @@ import {
   buildValkyrieHelm,
   poseCelebrationBean,
 } from './meshes';
+import { getCachedGlbSkin, loadGlbSkinTemplate } from './glbRigAdapter';
+import { getCachedGlbHat, loadGlbHatTemplate } from './glbHatAdapter';
+import { getCachedWeaponPack } from './glbWeaponAdapter';
 import {
   EMOTES,
   HATS,
@@ -40,6 +43,15 @@ function getThumbContext(): {
     window.clearTimeout(disposeTimer);
     disposeTimer = null;
   }
+  if (sharedRenderer) {
+    try {
+      if (sharedRenderer.getContext().isContextLost()) {
+        releaseThumbRendererNow();
+      }
+    } catch {
+      releaseThumbRendererNow();
+    }
+  }
   if (!sharedRenderer) {
     try {
       const canvas = document.createElement('canvas');
@@ -52,6 +64,19 @@ function getThumbContext(): {
         preserveDrawingBuffer: true,
         powerPreference: 'default',
       });
+      let isSoftGl = false;
+      try {
+        const gl = renderer.getContext();
+        if (gl && !gl.isContextLost()) {
+          const ext = gl.getExtension('WEBGL_debug_renderer_info');
+          const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+          const gpu = String(gl.getParameter(param) ?? '');
+          isSoftGl = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+        }
+      } catch {
+        isSoftGl = true;
+      }
+      renderer.debug.checkShaderErrors = !isSoftGl;
       renderer.setSize(224, 224, false);
       renderer.setPixelRatio(1);
       renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -59,14 +84,17 @@ function getThumbContext(): {
       renderer.toneMappingExposure = 1.08;
       renderer.setClearColor(0x000000, 0);
 
-      const pmrem = new THREE.PMREMGenerator(renderer);
-      sharedEnvMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-      pmrem.dispose();
-
+      const isCoarseMobile =
+        typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches ?? false);
       const scene = new THREE.Scene();
-      scene.environment = sharedEnvMap;
-      scene.environmentIntensity = 0.56;
-      scene.add(new THREE.HemisphereLight(0xbce7ff, 0x3b608e, 0.68));
+      if (!isCoarseMobile && !isSoftGl && !renderer.getContext().isContextLost()) {
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        sharedEnvMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+        pmrem.dispose();
+        scene.environment = sharedEnvMap;
+        scene.environmentIntensity = 0.56;
+      }
+      scene.add(new THREE.HemisphereLight(0xbce7ff, 0x3b608e, isCoarseMobile || isSoftGl ? 0.92 : 0.68));
       const key = new THREE.DirectionalLight(0xfff4d6, 1.48);
       key.position.set(3, 5, 4);
       scene.add(key);
@@ -75,6 +103,14 @@ function getThumbContext(): {
       scene.add(rim);
 
       const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 40);
+      canvas.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault();
+        sharedEnvMap?.dispose();
+        sharedEnvMap = null;
+        sharedRenderer = null;
+        sharedScene = null;
+        sharedCam = null;
+      });
       sharedRenderer = renderer;
       sharedScene = scene;
       sharedCam = camera;
@@ -89,21 +125,34 @@ function getThumbContext(): {
   };
 }
 
+/** Releases the shared offscreen thumbnail WebGL context immediately to avoid mobile WebView context exhaustion */
+export function releaseThumbRendererNow(): void {
+  if (disposeTimer) {
+    window.clearTimeout(disposeTimer);
+    disposeTimer = null;
+  }
+  if (sharedEnvMap) {
+    sharedEnvMap.dispose();
+    sharedEnvMap = null;
+  }
+  if (sharedRenderer) {
+    try {
+      sharedRenderer.dispose();
+      sharedRenderer.forceContextLoss();
+    } catch {
+      // Ignore disposed context errors
+    }
+    sharedRenderer = null;
+    sharedScene = null;
+    sharedCam = null;
+  }
+}
+
 function scheduleThumbRendererCleanup(): void {
   if (disposeTimer) window.clearTimeout(disposeTimer);
   disposeTimer = window.setTimeout(() => {
-    disposeTimer = null;
-    if (sharedEnvMap) {
-      sharedEnvMap.dispose();
-      sharedEnvMap = null;
-    }
-    if (sharedRenderer) {
-      sharedRenderer.dispose();
-      sharedRenderer = null;
-      sharedScene = null;
-      sharedCam = null;
-    }
-  }, 10000);
+    releaseThumbRendererNow();
+  }, 12000);
 }
 
 function disposeTempObject(root: THREE.Object3D): void {
@@ -149,8 +198,13 @@ function renderSingleThumbnail(
   const holder = new THREE.Group();
   let lookY = 1.05;
 
+  let canCache = true;
   if (cat === 'sk') {
     const sk = SKINS[idx] ?? SKINS[0];
+    if (sk.glbPath && !getCachedGlbSkin(sk.glbPath)) {
+      canCache = false;
+      void loadGlbSkinTemplate(sk.glbPath);
+    }
     const bean = buildBean(sk, 0, idx, { guardMaskShape: opts?.guardMaskShape });
     bean.rotation.y = 0.26;
     // Hide ground shadow plane in card portrait so silhouette floats crisply
@@ -158,8 +212,13 @@ function renderSingleThumbnail(
       if ((ch as THREE.Mesh).isMesh && ch.position.y < 0.03) ch.visible = false;
     });
     holder.add(bean);
-    camera.position.set(0.18, 1.18, 3.65);
-    lookY = 0.9;
+    if (bean.userData.isGlb) {
+      camera.position.set(0.16, 0.92, 3.25);
+      lookY = 0.72;
+    } else {
+      camera.position.set(0.18, 1.18, 3.65);
+      lookY = 0.9;
+    }
   } else if (cat === 'hat') {
     if (idx === 0) {
       const ring = new THREE.Mesh(
@@ -210,14 +269,26 @@ function renderSingleThumbnail(
       camera.position.set(0, 0.38, 2.85);
       lookY = 0.22;
     } else {
+      const hatItem = HATS[idx];
+      if (hatItem?.glbPath && !getCachedGlbHat(hatItem.glbPath)) {
+        canCache = false;
+      }
       const mannequin = buildBean(SKINS[1], idx);
       mannequin.rotation.y = 0.24;
       mannequin.children.forEach((ch) => {
         if ((ch as THREE.Mesh).isMesh && ch.position.y < 0.03) ch.visible = false;
       });
       holder.add(mannequin);
-      camera.position.set(0.16, 1.46, 2.08);
-      lookY = 1.24;
+      if (hatItem?.fitMode === 'fullMask') {
+        camera.position.set(0.24, 1.38, 2.38);
+        lookY = 1.24;
+      } else if (hatItem?.fitMode === 'wizard') {
+        camera.position.set(0.22, 1.56, 2.65);
+        lookY = 1.32;
+      } else {
+        camera.position.set(0.18, 1.48, 2.24);
+        lookY = 1.28;
+      }
     }
   } else if (cat === 'kt') {
     const kItem = KARTS[idx] ?? KARTS[0];
@@ -228,11 +299,14 @@ function renderSingleThumbnail(
     lookY = 0.55;
   } else if (cat === 'wp') {
     const ws = WEAPON_SKINS[idx] ?? WEAPON_SKINS[0];
+    if (ws.glbWeaponName && !getCachedWeaponPack()) {
+      canCache = false;
+    }
     const gun = buildGun(0, ws, idx);
-    gun.scale.setScalar(2.6);
+    gun.scale.setScalar(ws.glbWeaponName ? 2.1 : 2.6);
     gun.rotation.set(0.12, Math.PI * 0.42, -0.08);
     holder.add(gun);
-    camera.position.set(0, 0.35, 2.75);
+    camera.position.set(0, 0.25, ws.glbWeaponName ? 2.35 : 2.75);
     lookY = 0.02;
   } else if (cat === 'em') {
     const em = EMOTES[idx] ?? EMOTES[0];
@@ -395,20 +469,37 @@ function renderSingleThumbnail(
 
   scene.add(holder);
   camera.lookAt(0, lookY, 0);
-  renderer.render(scene, camera);
-
   let dataUrl: string | null = null;
-  try {
-    dataUrl = renderer.domElement.toDataURL('image/png');
-    THUMB_CACHE.set(key, dataUrl);
-  } catch {
-    dataUrl = null;
+  if (!renderer.getContext().isContextLost()) {
+    try {
+      renderer.render(scene, camera);
+      dataUrl = renderer.domElement.toDataURL('image/png');
+      if (canCache) {
+        THUMB_CACHE.set(key, dataUrl);
+      }
+    } catch {
+      dataUrl = null;
+    }
   }
 
   scene.remove(holder);
   disposeTempObject(holder);
   scheduleThumbRendererCleanup();
   return dataUrl;
+}
+
+export function invalidateSkinThumbnail(idx: number): void {
+  THUMB_CACHE.delete(`sk${idx}`);
+  THUMB_CACHE.delete(`avatar_sk${idx}`);
+}
+
+export function invalidateThumbnail(cat: ShopCategory, idx: number): void {
+  THUMB_CACHE.delete(`${cat}${idx}`);
+  if (cat === 'sk') THUMB_CACHE.delete(`avatar_sk${idx}`);
+}
+
+export function invalidateAllThumbnails(): void {
+  THUMB_CACHE.clear();
 }
 
 export function getCachedThumbnail(
@@ -553,10 +644,13 @@ export function prefetchSpecificThumbnails(
 
 function renderSkinAvatarPortrait(
   skIdx: number,
-  opts?: { guardMaskShape?: GuardMaskShape }
+  opts?: { guardMaskShape?: GuardMaskShape; hat?: number }
 ): string | null {
   const sk = SKINS[skIdx] ?? SKINS[0];
-  const key = sk.tp === 'guard' ? `avatar_sk${skIdx}_${opts?.guardMaskShape ?? 'triangle'}` : `avatar_sk${skIdx}`;
+  const hatIdx = Math.max(0, Math.min(30, Math.floor(opts?.hat ?? 0)));
+  const maskSuffix = sk.tp === 'guard' ? `_${opts?.guardMaskShape ?? 'triangle'}` : '';
+  const hatSuffix = hatIdx > 0 ? `_h${hatIdx}` : '';
+  const key = `avatar_sk${skIdx}${maskSuffix}${hatSuffix}`;
   const cached = THUMB_CACHE.get(key);
   if (cached) return cached;
 
@@ -565,23 +659,50 @@ function renderSkinAvatarPortrait(
   const { renderer, scene, camera } = ctx;
 
   const holder = new THREE.Group();
-  const bean = buildBean(sk, 0, skIdx, { guardMaskShape: opts?.guardMaskShape });
+  const bean = buildBean(sk, hatIdx, skIdx, { guardMaskShape: opts?.guardMaskShape });
   bean.rotation.y = 0.22;
   bean.children.forEach((ch) => {
     if ((ch as THREE.Mesh).isMesh && ch.position.y < 0.03) ch.visible = false;
   });
   holder.add(bean);
+  holder.updateMatrixWorld(true);
 
-  // Tight head-and-shoulders framing so hair, eyes, and collar fill the avatar cleanly
-  camera.position.set(0.14, 1.46, 2.02);
+  const glbReady = !sk.glbPath || Boolean(getCachedGlbSkin(sk.glbPath));
+  if (sk.glbPath && !glbReady) {
+    void loadGlbSkinTemplate(sk.glbPath);
+  }
+  const hatItem = hatIdx > 0 ? HATS[hatIdx] : undefined;
+  if (hatItem?.glbPath && !getCachedGlbHat(hatItem.glbPath)) {
+    void loadGlbHatTemplate(hatItem.glbPath);
+  }
+  if (sk.glbPath && glbReady) {
+    // Frame GLB skins dynamically using their actual bounding box (head & upper torso + hat)
+    const box = new THREE.Box3().setFromObject(bean);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    const headY = box.max.y - size.y * (hatIdx > 0 ? 0.34 : 0.28);
+    const span = Math.max(0.75, Math.min(2.6, size.y * (hatIdx > 0 ? 0.62 : 0.52)));
+    const dist = Math.max(1.55, span * 1.45);
+    camera.position.set(center.x + 0.14, headY + size.y * 0.06, center.z + dist);
+    camera.lookAt(center.x, headY - size.y * 0.04, center.z);
+  } else {
+    // Tight head-and-shoulders framing so hair, hat, eyes, and collar fill the avatar cleanly
+    const hatLift = hatIdx > 0 ? 0.14 : 0;
+    camera.position.set(0.14, 1.46 + hatLift, 2.02 + hatLift * 1.5);
+    camera.lookAt(0, 1.24 + hatLift * 0.5, 0);
+  }
+
+  const hatReady = !hatItem?.glbPath || Boolean(getCachedGlbHat(hatItem.glbPath));
   scene.add(holder);
-  camera.lookAt(0, 1.24, 0);
-  renderer.render(scene, camera);
-
   let dataUrl: string | null = null;
   try {
-    dataUrl = renderer.domElement.toDataURL('image/png');
-    THUMB_CACHE.set(key, dataUrl);
+    if (!renderer.getContext().isContextLost()) {
+      renderer.render(scene, camera);
+      dataUrl = renderer.domElement.toDataURL('image/png');
+      if (glbReady && hatReady) {
+        THUMB_CACHE.set(key, dataUrl);
+      }
+    }
   } catch {
     dataUrl = null;
   }
@@ -593,12 +714,12 @@ function renderSkinAvatarPortrait(
 }
 
 /**
- * Returns a crisp close-up head-and-shoulders portrait data URL cached under `avatar_sk{idx}`
+ * Returns a crisp close-up head-and-shoulders portrait data URL cached under `avatar_sk{idx}[_h{hat}]`
  * via the shared offscreen WebGL renderer (reusing THUMB_CACHE so zero extra contexts spawn).
  */
 export function getSkinAvatar(
   skIdx: number,
-  opts?: { guardMaskShape?: GuardMaskShape }
+  opts?: { guardMaskShape?: GuardMaskShape; hat?: number }
 ): string | null {
   const safeIdx = Math.max(0, Math.min(SKINS.length - 1, Math.trunc(skIdx || 0)));
   const rendered = renderSkinAvatarPortrait(safeIdx, opts);

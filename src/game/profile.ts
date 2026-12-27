@@ -184,10 +184,10 @@ export function resolvePixelRatioForConfig(
       target = Math.min(rawDpr, isMobile ? 1.45 : 1.6);
       break;
     case 'native':
-      target = Math.min(rawDpr, 1.75);
+      target = Math.min(rawDpr, isMobile ? 1.5 : 1.75);
       break;
   }
-  return clamp(Number(target.toFixed(2)), 1.0, 1.75);
+  return clamp(Number(target.toFixed(2)), 1.0, isMobile ? 1.5 : 1.75);
 }
 
 export function detectLowEndDevice(): boolean {
